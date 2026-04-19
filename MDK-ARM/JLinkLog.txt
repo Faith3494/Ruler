@@ -1,0 +1,77 @@
+T0E88 000:013.265   SEGGER J-Link V8.58 Log File
+T0E88 000:013.372   DLL Compiled: Aug  6 2025 12:29:52
+T0E88 000:013.378   Logging started @ 2026-04-18 06:36
+T0E88 000:013.382   Process: D:\Software\Keil\UV4\UV4.exe
+T0E88 000:013.390 - 13.387ms 
+T0E88 000:013.402 JLINK_SetWarnOutHandler(...)
+T0E88 000:013.415 - 0.013ms 
+T0E88 000:013.442 JLINK_OpenEx(...)
+T0E88 000:018.096   Firmware: J-Link Pro V4 compiled Sep 22 2029 15:00:37
+T0E88 000:019.089   Firmware: J-Link Pro V4 compiled Sep 22 2029 15:00:37
+T0E88 000:019.222   Decompressing FW timestamp took 116 us
+T0E88 000:021.638   Hardware: V11.00
+T0E88 000:021.646   S/N: 601012445
+T0E88 000:021.653   OEM: SEGGER
+T0E88 000:021.660   Feature(s): RDI, FlashBP, FlashDL, JFlash, GDB
+T0E88 000:022.489   Bootloader: (FW returned invalid version)
+T0E88 000:022.939   USB speed mode: High speed (480 MBit/s)
+T0E88 000:022.951   Active J-Link Eco level: 3 (https://wiki.segger.com/J-Link_Eco)
+T0E88 000:023.282   TELNET listener socket opened on port 19021
+T0E88 000:023.366   WEBSRV WEBSRV_Init(): Starting webserver thread(s)
+T0E88 000:023.531   WEBSRV Webserver running on local port 19080
+T0E88 000:023.604   Looking for J-Link GUI Server exe at: D:\Software\Keil\ARM\Segger\JLinkGUIServer.exe
+T0E88 000:023.618   Forking J-Link GUI Server: D:\Software\Keil\ARM\Segger\JLinkGUIServer.exe
+T0E88 000:041.175   J-Link GUI Server info: "J-Link GUI server V8.58 "
+T0E88 000:046.447 - 32.997ms returns "O.K."
+T0E88 000:046.489 JLINK_GetEmuCaps()
+T0E88 000:046.497 - 0.005ms returns 0xB9FF7BBF
+T0E88 000:046.504 JLINK_TIF_GetAvailable(...)
+T0E88 000:046.712 - 0.207ms 
+T0E88 000:046.725 JLINK_SetErrorOutHandler(...)
+T0E88 000:046.731 - 0.005ms 
+T0E88 000:046.747 JLINK_ExecCommand("ProjectFile = "c:\Users\admin\Desktop\SLCD_Basic\MDK-ARM\JLinkSettings.ini"", ...). 
+T0E88 000:058.918   Ref file found at: D:\Software\Keil\ARM\Segger\JLinkDevices.ref
+T0E88 000:059.103   REF file references invalid XML file: C:\Program Files\SEGGER\JLink_V858\JLinkDevices.xml
+T0E88 000:060.778 - 14.029ms returns 0x00
+T0E88 000:061.125 JLINK_ExecCommand("Device = MM32L0136C6P", ...). 
+T0E88 000:061.441   Flash bank @ 0x08000000: SFL: Parsing sectorization info from ELF file
+T0E88 000:061.452     FlashDevice.SectorInfo[0]: .SectorSize = 0x00000400, .SectorStartAddr = 0x00000000
+T0E88 000:061.460   FlashBank @0x08000000: Sectorization info from SFL ELF file ignored because sectorization override from DLL / XML file is active.
+T0E88 000:061.545   Flash bank @ 0x1FFFF800: SFL: Parsing sectorization info from ELF file
+T0E88 000:061.553     FlashDevice.SectorInfo[0]: .SectorSize = 0x00000010, .SectorStartAddr = 0x00000000
+T0E88 000:061.561   FlashBank @0x1FFFF800: Sectorization info from SFL ELF file ignored because sectorization override from DLL / XML file is active.
+T0E88 000:061.652   Device "MM32L0136C6P" selected.
+T0E88 000:061.885 - 0.750ms returns 0x00
+T0E88 000:061.895 JLINK_ExecCommand("DisableConnectionTimeout", ...). 
+T0E88 000:061.905   ERROR: Unknown command
+T0E88 000:061.912 - 0.011ms returns 0x01
+T0E88 000:061.923 JLINK_GetHardwareVersion()
+T0E88 000:061.930 - 0.005ms returns 110000
+T0E88 000:061.936 JLINK_GetDLLVersion()
+T0E88 000:061.941 - 0.004ms returns 85800
+T0E88 000:061.946 JLINK_GetOEMString(...)
+T0E88 000:061.952 JLINK_GetFirmwareString(...)
+T0E88 000:061.957 - 0.005ms 
+T0E88 000:062.157 JLINK_GetDLLVersion()
+T0E88 000:062.162 - 0.005ms returns 85800
+T0E88 000:062.169 JLINK_GetCompileDateTime()
+T0E88 000:062.173 - 0.004ms 
+T0E88 000:062.552 JLINK_GetFirmwareString(...)
+T0E88 000:062.557 - 0.005ms 
+T0E88 000:062.690 JLINK_GetHardwareVersion()
+T0E88 000:062.695 - 0.005ms returns 110000
+T0E88 000:062.824 JLINK_GetSN()
+T0E88 000:062.830 - 0.005ms returns 601012445
+T0E88 000:062.959 JLINK_GetOEMString(...)
+T0E88 000:063.215 JLINK_TIF_Select(JLINKARM_TIF_SWD)
+T0E88 000:063.887 - 0.674ms returns 0x00
+T0E88 000:063.897 JLINK_HasError()
+T0E88 000:063.906 JLINK_SetSpeed(5000)
+T0E88 000:064.052 - 0.146ms 
+T0E88 000:064.061 JLINK_GetId()
+T0E88 000:185.749   Failed to attach to CPU. Trying connect under reset.
+T0E88 001:586.582 - 1522.518ms returns 0x00000000
+T0E88 001:594.850 JLINK_Close()
+T0E88 001:608.236 - 13.384ms
+T0E88 001:608.283   
+T0E88 001:608.306   Closed

@@ -1,0 +1,29 @@
+# Keil 输出文件
+*.obj
+*.lst
+*.crf
+*.d
+*.axf
+*.hex
+*.bin
+*.htm
+*.lnp
+*.sct
+*.map
+*.build_log.txt
+
+# 用户临时文件
+*.uvgui.*
+*.uvopt
+*.uvoptx
+*.uvguix.*
+
+# 编译目录
+Listings/
+Objects/
+DebugConfig/
+*.dep
+
+# IDE 备份
+*.bak
+*.backup

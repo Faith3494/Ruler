@@ -1,0 +1,226 @@
+version: "4.1"
+name: SLCD_Basic
+type: ARM
+deviceName: null
+packDir: .pack/MindMotion/MM32L0xx_DFP.1.1.3
+srcDirs: []
+virtualFolder:
+  name: <virtual_root>
+  files: []
+  folders:
+    - name: APP
+      files:
+        - path: ../main.c
+        - path: ../mm32l0130_it.c
+        - path: ../slcd_basic.c
+        - path: ../platform.c
+        - path: ../USER.c
+      folders: []
+    - name: DOC
+      files:
+        - path: ../readme.txt
+      folders: []
+    - name: HAL_LIB
+      files:
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_adc.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_comp.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_crcpoly.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_dbg.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_dma.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_dmamux.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_exti.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_fgpio.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_flash.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_gpio.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_i2c.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_irm.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_iwdg.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_lptim.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_lpuart.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_misc.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_pwr.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_rcc.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_rtc.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_slcd.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_spi.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_syscfg.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_tim.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_uart.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_uid.c
+        - path: ../../../../../Device/MM32L0130/HAL_Lib/Src/hal_wwdg.c
+      folders: []
+    - name: STARTUP
+      files:
+        - path: ../../../../../Device/MM32L0130/Source/system_mm32l0130.c
+      folders: []
+dependenceList: []
+outDir: build
+miscInfo:
+  uid: 91b66f15d833708110e074e3e28ac5d6
+targets:
+  SLCD_Basic:
+    cppPreprocessAttrs:
+      defineList:
+        - USE_STDPERIPH_DRIVER
+      incList:
+        - ..
+        - ../../../../../Device/CMSIS/Core/Include
+        - ../../../../../Device/MM32L0130/HAL_Lib/Inc
+        - ../../../../../Device/MM32L0130/Include
+        - .cmsis/include
+        - RTE/_SLCD_Basic
+      libList: []
+    excludeList: []
+    settings: {}
+    toolchain: GCC
+    toolchainConfigMap:
+      AC5:
+        archExtensions: ""
+        cpuType: Cortex-M0
+        floatingPointHardware: none
+        options:
+          version: 4
+          afterBuildTasks: []
+          asm-compiler:
+            defines: []
+          beforeBuildTasks: []
+          c/cpp-compiler:
+            CXX_FLAGS: --diag_suppress=1 --diag_suppress=1295
+            C_FLAGS: --diag_suppress=1 --diag_suppress=1295
+            c99-mode: true
+            one-elf-section-per-function: true
+            optimization: level-0
+            warnings: all-warnings
+          global:
+            output-debug-info: enable
+            use-microLIB: true
+          linker:
+            $outputTaskExcludes:
+              - .bin
+            output-format: elf
+            ro-base: "0x08000000"
+            rw-base: "0x20000000"
+            xo-base: ""
+        scatterFilePath: ""
+        storageLayout:
+          RAM:
+            - id: 1
+              isChecked: false
+              mem:
+                size: "0x0"
+                startAddr: "0x0"
+              noInit: false
+              tag: RAM
+            - id: 2
+              isChecked: false
+              mem:
+                size: "0x0"
+                startAddr: "0x0"
+              noInit: false
+              tag: RAM
+            - id: 3
+              isChecked: false
+              mem:
+                size: "0x0"
+                startAddr: "0x0"
+              noInit: false
+              tag: RAM
+            - id: 1
+              isChecked: true
+              mem:
+                size: "0x2000"
+                startAddr: "0x20000000"
+              noInit: false
+              tag: IRAM
+            - id: 2
+              isChecked: false
+              mem:
+                size: "0x0"
+                startAddr: "0x0"
+              noInit: false
+              tag: IRAM
+          ROM:
+            - id: 1
+              isChecked: false
+              isStartup: false
+              mem:
+                size: "0x0"
+                startAddr: "0x0"
+              tag: ROM
+            - id: 2
+              isChecked: false
+              isStartup: false
+              mem:
+                size: "0x0"
+                startAddr: "0x0"
+              tag: ROM
+            - id: 3
+              isChecked: false
+              isStartup: false
+              mem:
+                size: "0x0"
+                startAddr: "0x0"
+              tag: ROM
+            - id: 1
+              isChecked: true
+              isStartup: true
+              mem:
+                size: "0x10000"
+                startAddr: "0x8000000"
+              tag: IROM
+            - id: 2
+              isChecked: false
+              isStartup: false
+              mem:
+                size: "0x0"
+                startAddr: "0x0"
+              tag: IROM
+        useCustomScatterFile: false
+      GCC:
+        archExtensions: ""
+        cpuType: Cortex-M0
+        floatingPointHardware: none
+        options:
+          version: 5
+          afterBuildTasks: []
+          asm-compiler:
+            ASM_FLAGS: ""
+          beforeBuildTasks: []
+          c/cpp-compiler:
+            CXX_FLAGS: ""
+            C_FLAGS: ""
+            language-c: c11
+            language-cpp: c++11
+            one-elf-section-per-data: true
+            one-elf-section-per-function: true
+            optimization: level-debug
+            warnings: all-warnings
+          global:
+            $float-abi-type: hard
+            misc-control: ""
+            not-use-syscalls: true
+            output-debug-info: enable
+            use-newlib-nano: true
+          linker:
+            $outputTaskExcludes:
+              - .bin
+            LD_FLAGS: ""
+            LIB_FLAGS: -lm
+            output-format: elf
+            remove-unused-input-sections: true
+        scatterFilePath: link.ld
+        storageLayout:
+          RAM: []
+          ROM: []
+        useCustomScatterFile: true
+    uploadConfigMap:
+      JLink:
+        baseAddr: ""
+        bin: ""
+        cpuInfo:
+          cpuName: MM32L0131B6P
+          vendor: MindMotion
+        otherCmds: ""
+        proType: 1
+        speed: 8000
+    uploader: JLink
