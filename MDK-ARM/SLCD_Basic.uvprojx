@@ -10,7 +10,7 @@
       <TargetName>SLCD_Basic</TargetName>
       <ToolsetNumber>0x4</ToolsetNumber>
       <ToolsetName>ARM-ADS</ToolsetName>
-      <pCCUsed>5060528::V5.06 update 5 (build 528)::ARMCC</pCCUsed>
+      <pCCUsed>5060750::V5.06 update 6 (build 750)::ARMCC</pCCUsed>
       <uAC6>0</uAC6>
       <TargetOption>
         <TargetCommonOption>
@@ -18,7 +18,7 @@
           <Vendor>MindMotion</Vendor>
           <PackID>MindMotion.MM32L0130_DFP.1.1.2</PackID>
           <PackURL>http://www.mindmotion.com.cn/Download/MDK_KEIL/</PackURL>
-          <Cpu>IRAM(0x20000000,0x2000) IROM(0x08000000,0x10000) CPUTYPE("Cortex-M0") CLOCK(12000000)</Cpu>
+          <Cpu>IRAM(0x20000000,0x2000) IROM(0x08000000,0xF000) CPUTYPE("Cortex-M0") CLOCK(12000000)</Cpu>
           <FlashUtilSpec></FlashUtilSpec>
           <StartupFile></StartupFile>
           <FlashDriverDll>UL2CM3(-S0 -C0 -P0 -FD20000000 -FC1000 -FN1 -FF0MM32L0130_64 -FS08000000 -FL010000 -FP0($$Device:MM32L0136C6P$Flash\MM32L0130_64.FLM))</FlashDriverDll>
@@ -184,9 +184,6 @@
             <hadXRAM>0</hadXRAM>
             <uocXRam>0</uocXRam>
             <RvdsVP>0</RvdsVP>
-            <RvdsMve>0</RvdsMve>
-            <RvdsCdeCp>0</RvdsCdeCp>
-            <nBranchProt>0</nBranchProt>
             <hadIRAM2>0</hadIRAM2>
             <hadIROM2>0</hadIROM2>
             <StupSel>8</StupSel>
@@ -252,7 +249,7 @@
               <IROM>
                 <Type>1</Type>
                 <StartAddress>0x8000000</StartAddress>
-                <Size>0x10000</Size>
+                <Size>0xf000</Size>
               </IROM>
               <XRAM>
                 <Type>0</Type>
@@ -277,7 +274,7 @@
               <OCR_RVCT4>
                 <Type>1</Type>
                 <StartAddress>0x8000000</StartAddress>
-                <Size>0x10000</Size>
+                <Size>0xf000</Size>
               </OCR_RVCT4>
               <OCR_RVCT5>
                 <Type>1</Type>
@@ -326,7 +323,7 @@
             <wLevel>2</wLevel>
             <uThumb>0</uThumb>
             <uSurpInc>0</uSurpInc>
-            <uC99>0</uC99>
+            <uC99>1</uC99>
             <uGnu>0</uGnu>
             <useXO>0</useXO>
             <v6Lang>1</v6Lang>
@@ -340,7 +337,7 @@
               <MiscControls></MiscControls>
               <Define>USE_STDPERIPH_DRIVER</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\SLCD_Basic;..\..\..\..\..\Device\CMSIS\Core\Include;..\..\..\..\..\Device\MM32L0130\HAL_Lib\Inc;..\..\..\..\..\Device\MM32L0130\Include;..\Device\MM32L0130\HAL_Lib\Inc;..\Device\MM32L0130\Include;..\Device\CMSIS\Core\Include</IncludePath>
+              <IncludePath>..\..\..\20260425\RulerMCU_V3\SLCD_Basic;..\..\..\..\..\Device\MM32L0130\HAL_Lib\Inc;..\..\..\..\..\Device\MM32L0130\Include;..\Device\MM32L0130\HAL_Lib\Inc;..\Device\MM32L0130\Include;..\Device\CMSIS\Core\Include</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -353,7 +350,7 @@
             <NoWarn>0</NoWarn>
             <uSurpInc>0</uSurpInc>
             <useXO>0</useXO>
-            <ClangAsOpt>4</ClangAsOpt>
+            <uClangAs>0</uClangAs>
             <VariousControls>
               <MiscControls></MiscControls>
               <Define></Define>
@@ -408,6 +405,31 @@
               <FileName>USER.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\USER.c</FilePath>
+            </File>
+            <File>
+              <FileName>uart.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\uart.c</FilePath>
+            </File>
+            <File>
+              <FileName>RAWdata.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\RAWdata.c</FilePath>
+            </File>
+            <File>
+              <FileName>power.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\power.c</FilePath>
+            </File>
+            <File>
+              <FileName>calibration.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\calibration.c</FilePath>
+            </File>
+            <File>
+              <FileName>postern.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\postern.c</FilePath>
             </File>
           </Files>
         </Group>

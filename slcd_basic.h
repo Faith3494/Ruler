@@ -49,6 +49,7 @@ extern "C" {
 void SLCD_Basic_Sample(void);
 void CPLD_Configure(void);
 void READ_DATA_OUT(void);
+
 #ifdef __cplusplus
 }
 #endif

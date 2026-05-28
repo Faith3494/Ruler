@@ -1,178 +1,422 @@
 #define _PLATFORM_C_
-#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-
-/* --- Ó²¼şÓëÏµÍ³Çı¶¯Í·ÎÄ¼ş --- */
-#include "hal_pwr.h"
-#include "user.h"
-#include "slcd_basic.h"
 #include "platform.h"
+#include "user.h"
+#include "RAWdata.h"
+#include "uart.h"
+#include "power.h"
+#include "calibration.h"
+#include "postern.h"
+/* æŒ‰é”®æŒ‰ä¸‹æ—¶çš„ç”µå¹³ï¼Œé™¤ PA0 å¤–å…¶å®ƒæŒ‰é”®å‡ä¸ºä¸Šæ‹‰è¾“å…¥ï¼ŒæŒ‰ä¸‹ä¸ºä½ç”µå¹³ */
+#define KEY_PRESS_LEVEL              Bit_RESET
+#define PA0_RELEASE_WAIT_COUNT       800000U
+#define PA0_WAKE_DEBOUNCE_COUNT      20U
+#define PWR_WAKE_FLAG_CLEAR_MASK     (PWR_SCR_CWUF0_Msk | PWR_SCR_CWUF1_Msk | PWR_SCR_CWUF2_Msk | \
+                                      PWR_SCR_CWUF3_Msk | PWR_SCR_CWUF4_Msk | PWR_SCR_CWUF5_Msk)
+/* çŸ­æŒ‰åˆ¤å®šçš„æœ€å°æ‰«ææ¬¡æ•°ï¼Œç”¨æ¥è¿‡æ»¤æœºæ¢°æŠ–åŠ¨ */
+#define KEY_SHORT_MIN_COUNT          2U
+/* é•¿æŒ‰åˆ¤å®šæ¬¡æ•°ï¼Œå½“å‰ä¸»å¾ªç¯èŠ‚æ‹ä¸‹çº¦ä¸ºé•¿æŒ‰ 1 ç§’å·¦å³ */
+#define KEY_LONG_COUNT               50U
+/* å¼ºåˆ¶åˆ·æ–°æ˜¾ç¤ºçš„å“¨å…µå€¼ï¼Œç¡®ä¿ä¸‹ä¸€æ¬¡ LCD_ShowNumber ä¸ä¼šå› ä¸ºæ•°å€¼ç›¸åŒè€Œè·³è¿‡åˆ·æ–° */
+#define DISPLAY_FORCE_REFRESH        0x7FFFFFFF
+/* åŸå§‹è®¡æ•°æ¢ç®—åˆ°å¾®ç±³çš„åˆ†å­ï¼Œæ ¹æ®å®¹æ …å°ºæ¯”ä¾‹è®¾ç½® */
+#define RULER_UM_NUMERATOR           5080L
+/* åŸå§‹è®¡æ•°æ¢ç®—åˆ°å¾®ç±³çš„åˆ†æ¯ï¼Œä¸ RULER_UM_NUMERATOR é…åˆä½¿ç”¨ */
+#define RULER_UM_DENOMINATOR         1024L
+/* å¾®ç±³æ¢ç®—åˆ°è‹±åˆ¶åŠä½çš„åˆ†å­ï¼ŒåŠä½ä»£è¡¨ 0.00005 inch */
+#define INCH_FINE_HALF_STEP_NUMERATOR 20000L
+#define INCH_COARSE_HALF_STEP_NUMERATOR 2000L
+/* å¾®ç±³æ¢ç®—åˆ°è‹±åˆ¶æ˜¾ç¤ºå€¼çš„åˆ†æ¯ï¼Œ1 inch = 25400 um */
+#define INCH_DISPLAY_DENOMINATOR     25400L
+/* æ˜¾ç¤ºæ­»åŒºæ»¤æ³¢é˜ˆå€¼ï¼ŒåŸå§‹æ¢ç®—åçš„æ˜¾ç¤ºå€¼åœ¨æ­£è´Ÿ 10 å†…è·³åŠ¨æ—¶ä¿æŒä¸å˜ */
+#define DISPLAY_FILTER_DEADBAND      10L
+#define STARTUP_ZERO_FRAME_COUNT      16U
+#define STARTUP_ZERO_MAX_ATTEMPTS     64U
 
-/* ======================== Éú²úÓëĞ£×¼Ô¤Éè ======================== */
-
-/* ´óÊı¾İÄ¬ÈÏµ××ù£º´æ´¢¸÷Åú´ÎÆ½¾ùÎó²îÇúÏß */
-static const CalPoint_t FACTORY_DEFAULT_TABLE[5] = {
-    {0,      0},
-    {5000,   5021},
-    {10000,  10045},
-    {50000,  50210},
-    {100000, 100430}
-};
-
-/* ÏßĞÔ²¹³¥ÔËĞĞÊ±±í£º×î´óÖ§³Ö 10 ¸öĞ£×¼µã */
-static CalPoint_t s_cal_table[MAX_CAL_POINTS];
-static uint8_t s_point_count = 5; 
-
-/* ======================== Íâ²¿½Ó¿ÚÒıÓÃ (Extern) ======================== */
-
-extern SLCD_IO_TypeDef SLCD_SCH[];     // ÆÁÄ»¶ÎÂëÓ³Éä±í
-extern volatile double display[];      // CPLD Ô­Ê¼Êı¾İ»º³åÇø
-extern void READ_DATA_OUT(void);       // µ×²ã¶ÁÈ¡´«¸ĞÆ÷º¯Êı
-extern void CPLD_Configure(void);      // CPLD Ó²¼şÅäÖÃ
-
-/* ======================== ²âÁ¿ÏµÍ³ºËĞÄ×´Ì¬ ======================== */
-
-static int32_t s_zero_offset = 0;      // Ïà¶Ô²âÁ¿(INC) ÁãµãÆ«ÒÆ
-static int32_t s_abs_offset = 0;       // ¾ø¶Ô²âÁ¿(ABS) Ä£Ê½Æ«ÒÆ
-static int32_t s_last_display = -999999; // ÉÏÒ»´ÎÏÔÊ¾µÄÊıÖµ£¬ÓÃÓÚË¢ÆÁ·À¶¶
-static uint8_t s_abs_mode = 0;         // Ä£Ê½ÇĞ»»: 0-Ïà¶Ô(INC), 1-¾ø¶Ô(ABS)
-static uint8_t s_unit_mode = 0;        // µ¥Î»ÇĞ»»: 0-ºÁÃ×(mm), 1-Ó¢´ç(in)
-static uint8_t s_is_first_run = 1;     // ÉÏµçÊ×´ÎÔËĞĞ±£»¤±êÖ¾
-static int8_t  s_direction_sign = 1;   // ²âÁ¿·½Ïò: 1-ÕıÏò(UP), -1-·´Ïò(DOWN)
-
-/* ======================== ¼«Öµ×·×Ù (MAX/MIN/TIR) ======================== */
-
-static uint8_t s_measure_mode = 0;     // 0-Õı³£, 1-×î´óÖµ, 2-×îĞ¡Öµ, 3-¼«²î(Ìø¶¯Á¿)
-static int32_t s_max_val = -9999999;   // ÀúÊ·×î¸ß¼ÇÂ¼
-static int32_t s_min_val = 9999999;    // ÀúÊ·×îµÍ¼ÇÂ¼
-
-/* ======================== ¹«²îÅĞ¶¨ÓëÉèÖÃ (TOL/SET) ======================== */
-
-static uint8_t  s_tol_mode = 0;        // 0-¹Ø±Õ, 1-ÅĞ¶¨Ä£Ê½(TOL), 2-ÉèÖÃÄ£Ê½(SET)
-static int32_t  s_limit_up = 10000;    // ¹«²îÉÏÏŞ(Ô¤Éè 10.000)
-static int32_t  s_limit_down = 5000;   // ¹«²îÏÂÏŞ(Ô¤Éè 5.000)
-static uint8_t  s_edit_target = 0;     // SET Ä£Ê½ÏÂ±à¼­Ä¿±ê: 0-ÉÏÏŞ, 1-ÏÂÏŞ
-static uint8_t  s_edit_digit = 0;      // SET Ä£Ê½ÏÂÉÁË¸µÄ¹â±êÎ» (0~4)
-static uint8_t  s_blink_flag = 0;      // ÆÁÄ»ÉÁË¸×´Ì¬Î»
-static uint16_t s_blink_timer = 0;     // ÉÁË¸ÆµÂÊ¼ÆÊ±Æ÷
-
-/* ======================== ÖĞ¶ÏÓëÍ¬²½È«¾Ö±äÁ¿ ======================== */
-
-volatile uint8_t g_pa0_abs_trigger = 0; // ABS Ä£Ê½ÖĞ¶Ï´¥·¢ĞÅºÅ
-volatile uint8_t g_pa0_press = 0;       // PA0 ÎïÀí°´¼üµ±Ç°×´Ì¬
-volatile uint32_t g_pa0_tick = 0;       // PA0 °´¼ü¼ÆÊ±µÎ´ğ
-int32_t g_last_true_raw = 0;            // È«¾ÖÍ¬²½£º×îĞÂÂË²¨ºóµÄ´«¸ĞÆ÷ÄÚÂë
-static int32_t s_stable_step = 0;       // ÎÈ¶¨¼Æ²½Æ÷£ºÁ¬ĞøÎÈ¶¨¶ÁÊı´ïµ½Ò»¶¨´ÎÊı²Å¸üĞÂÏÔÊ¾£¬·ÀÖ¹¶¶¶¯
-
-/* ======================== ´®¿ÚÊ¹ÓÃ±äÁ¿ ======================== */
-#define RX_BUF_SIZE 64
-char g_rx_buffer[RX_BUF_SIZE];
-uint8_t g_rx_index = 0;
-volatile uint8_t g_rx_completed = 0;  // ±êÖ¾£º´®¿Ú½ÓÊÕÍê³É£¬Ö÷Ñ­»·¿É´¦Àí
-
-/* ======================== Ó²¼şµ×²ãÅäÖÃ ======================== */
-
-// ³õÊ¼»¯º¯Êı£ºÅäÖÃÏµÍ³Ê±ÖÓ¡¢SLCD¡¢µ÷ÊÔ´®¿ÚºÍ°´¼ü
-void PLATFORM_InitDelay(void)
+typedef enum
 {
-    RCC_ClocksTypeDef RCC_Clocks;
-    RCC_GetClocksFreq(&RCC_Clocks);
-    if (SysTick_Config(RCC_Clocks.HCLK_Frequency / 1000))
-    {
-        while (1) ;
+    KEY_ACTION_ZERO = 0,
+    KEY_ACTION_CLEAR_EXTREME,
+    KEY_ACTION_ABS_TOGGLE,
+    KEY_ACTION_MEASURE_MODE_NEXT,
+    KEY_ACTION_SET_DIGIT_NEXT,
+    KEY_ACTION_UNIT_SWITCH,
+    KEY_ACTION_SET_DIGIT_INC,
+    KEY_ACTION_DIRECTION_TOGGLE,
+    KEY_ACTION_TOL_TOGGLE,
+    KEY_ACTION_SET_TOGGLE,
+    KEY_ACTION_SET_TARGET_TOGGLE
+} KeyAction_t;
+/* SysTick æ¯«ç§’å»¶æ—¶è®¡æ•°å™¨ï¼Œç”±ä¸­æ–­é€’å‡ */
+volatile uint32_t PLATFORM_DelayTick = 0U;
+/* æ–­ç  LCD æ®µç æ˜ å°„è¡¨ï¼Œåœ¨ slcd_basic.c ä¸­å®šä¹‰ */
+extern SLCD_IO_TypeDef SLCD_SCH[];
+/* ä¸Šä¸€æ¬¡æ˜¾ç¤ºå€¼ï¼Œç”¨æ¥å‡å°‘é‡å¤åˆ·å± */
+static int32_t s_last_display = 0x7FFFFFFF;
+/* INC æ¨¡å¼é›¶ç‚¹åŸå§‹å€¼ */
+static int32_t s_zero_offset = 0;
+/* ABS æ¨¡å¼å‚è€ƒé›¶ç‚¹åŸå§‹å€¼ */
+static int32_t s_abs_offset = 0;
+static uint8_t s_abs_mode = 0U;
+static uint8_t s_unit_mode = 0U;
+static int8_t s_direction_sign = 1;
+static uint8_t s_measure_mode = 0U;
+static int32_t s_max_val = -9999999L;
+static int32_t s_min_val = 9999999L;
+static uint8_t s_tol_mode = 0U;
+static int32_t s_limit_up = 10000L;
+static int32_t s_limit_down = 5000L;
+static uint8_t s_edit_target = 0U;
+static uint8_t s_edit_digit = 0U;
+static uint8_t s_is_first_run = 1U;
+/* PA0 ä¸­æ–­ç½®ä½çš„ç”µæºè¯·æ±‚ï¼šè¿è¡Œæ—¶æŒ‰ä¸€ä¸‹å…³æœºï¼ŒSTOP æ¨¡å¼ä¸­æŒ‰ä¸€ä¸‹å”¤é†’å¼€æœº */
+static volatile uint8_t s_pa0_power_request = 0U;
+static volatile uint8_t s_pa0_wakeup_event = 0U;
+static volatile uint8_t s_low_power_active = 0U;
+static uint8_t s_pa0_debounce_count = 0U;
+/* æ˜¾ç¤ºæ»¤æ³¢å™¨æ˜¯å¦å·²ç»æœ‰åŸºå‡†å€¼ */
+static uint8_t s_display_filter_ready = 0U;
+static int32_t s_display_filter_value = 0L;
+/**
+ * @brief å¤ä½æ˜¾ç¤ºæ»¤æ³¢å™¨
+ */
+static void Reset_Display_Filter(void);
+static void Platform_Capture_Startup_Zero(void);
+/**
+ * @brief å¯¹æ˜¾ç¤ºå€¼åšæ­»åŒºæ»¤æ³¢ï¼ŒæŠ‘åˆ¶æ­£è´Ÿ 10 å†…çš„è·³åŠ¨
+ * @param new_value æœ€æ–°è®¡ç®—å‡ºçš„æ˜¾ç¤ºå€¼
+ * @return æ»¤æ³¢åçš„ç¨³å®šæ˜¾ç¤ºå€¼
+ */
+static int32_t Filter_Display_Value(int32_t new_value);
+/**
+ * @brief ä½ç”µé‡ä¿æŠ¤ä¼‘çœ å…¥å£
+ */
+static void Platform_Enter_LowBattery_Sleep(void);
+/**
+ * @brief å¤„ç†ä½ç”µé‡å”¤é†’åçš„ä¿å­˜å€¼é—ªçƒå’Œé‡æ–°å½’é›¶
+ * @param raw_value å½“å‰åŸå§‹å€¼ï¼Œç”¨ä½œæ–°çš„å¼€æœºé›¶ç‚¹
+ * @return 1 è¡¨ç¤ºå·²å¤„ç†æ¢å¤æµç¨‹ï¼Œ0 è¡¨ç¤ºæ²¡æœ‰æ¢å¤è¯·æ±‚
+ */
+static uint8_t Platform_Handle_LowBattery_Restore(int32_t raw_value);
+static void Platform_Prepare_Stop_Entry(void);
+static uint8_t Platform_Handle_Power_Key_Request(void);
+static uint8_t Platform_Is_Key_Action_Allowed(KeyAction_t action);
+static void Handle_Abs_Action(void);
+static uint8_t Handle_Debug_Key_Action(void);
+static uint8_t Check_Postern_Buttons(void);
+static void LCD_ShowPosternOption(uint8_t option);
+/**
+ * @brief è½¯ä»¶ç©ºå¾ªç¯å»¶æ—¶
+ * @param cycles å¾ªç¯æ¬¡æ•°ï¼Œæ•°å€¼è¶Šå¤§å»¶æ—¶è¶Šé•¿
+ */
+static void APP_DelayCycles(uint32_t cycles)
+{
+    while (cycles-- != 0U) {
+        __NOP();
     }
-    NVIC_SetPriority(SysTick_IRQn, 0x0);
 }
 
-void PLATFORM_DelayMS(uint32_t Millisecond)
+/**
+ * @brief  ä½ç”µé‡ä¿æŠ¤ä¼‘çœ å…¥å£
+ */
+static void Platform_Prepare_Stop_Entry(void)
 {
-    PLATFORM_DelayTick = Millisecond;
-    while (0 != PLATFORM_DelayTick);
+    EXTI_ClearITPendingBit(EXTI_Line0);
+    PWR->SCR = PWR_WAKE_FLAG_CLEAR_MASK;
+
+    EXTI_ClearITPendingBit(EXTI_Line0);
+    PWR->SCR = PWR_WAKE_FLAG_CLEAR_MASK;
+    __DSB();
 }
-
-
-// µ÷ÊÔ´®¿Ú³õÊ¼»¯º¯Êı
-void UART1_Debug_Init(uint32_t baudrate)
+/**
+ * @brief æŒ‰æ®µç åç§°æ§åˆ¶å•ä¸ªå›¾æ ‡æˆ–æ®µçš„äº®ç­
+ * @param name æ®µç åç§°ï¼Œä¾‹å¦‚ "W6 "ã€"MM "ã€"P4 "
+ * @param state é 0 ç‚¹äº®ï¼Œ0 ç†„ç­
+ */
+static void LCD_SetIcon(const char *name, uint8_t state)
 {
-    GPIO_InitTypeDef GPIO_InitStructure;
-    UART_InitTypeDef UART_InitStructure;
-    NVIC_InitTypeDef NVIC_InitStructure;
-
-
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_UART1, ENABLE);
-    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIOD, ENABLE);
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);
-
-    GPIO_PinAFConfig(GPIOD, GPIO_PinSource0, GPIO_AF_3); 
-    GPIO_PinAFConfig(GPIOD, GPIO_PinSource1, GPIO_AF_3);
-
-    GPIO_StructInit(&GPIO_InitStructure);
-    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_0;
-    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_High;
-    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF_PP; 
-    GPIO_Init(GPIOD, &GPIO_InitStructure); 
-
-    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_1;
-    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_FLOATING; 
-    GPIO_Init(GPIOD, &GPIO_InitStructure); 
-
-    UART_StructInit(&UART_InitStructure);
-    UART_InitStructure.BaudRate      = baudrate;
-    UART_InitStructure.WordLength    = UART_WordLength_8b;
-    UART_InitStructure.StopBits      = UART_StopBits_1;
-    UART_InitStructure.Parity        = UART_Parity_No;
-    UART_InitStructure.HWFlowControl = UART_HWFlowControl_None;
-    UART_InitStructure.Mode          = UART_Mode_Rx | UART_Mode_Tx;
-    UART_Init(UART1, &UART_InitStructure);
-
-    UART_Cmd(UART1, ENABLE);
-    UART_ITConfig(UART1, UART_IT_RX, ENABLE);
-
-    // 2. ÅäÖÃ NVIC£¨Ç¶Ì×ÏòÁ¿ÖĞ¶Ï¿ØÖÆÆ÷£©
-    NVIC_InitStructure.NVIC_IRQChannel = UART1_IRQn;
-    NVIC_InitStructure.NVIC_IRQChannelPriority = 1; // ÓÅÏÈ¼¶
-    NVIC_InitStructure.NVIC_IRQChannelCmd = ENABLE;
-    NVIC_Init(&NVIC_InitStructure);
+    uint8_t com;
+    uint8_t seg;
+    SLCD_SearchName(name, &com, &seg);
+    if ((com != 0xFFU) && (seg != 0xFFU)) {
+        SLCD_WriteBit(com, SLCD_SCH[seg].Line, SLCD_SCH[seg].LineGroup, state);
+    }
 }
-
-// --- printf ÖØ¶¨Ïò ---
-#if defined(__CC_ARM) || defined(__ARMCC_VERSION) 
-int fputc(int ch, FILE *f) {
-    // µÈ´ı·¢ËÍ¼Ä´æÆ÷Îª¿Õ
-    while (UART_GetFlagStatus(UART1, UART_FLAG_TXEPT) == RESET);
-    UART_SendData(UART1, (uint8_t)ch);
-    return ch;
-}
-#endif
-
-
-// ÖĞ¶Ï·şÎñº¯Êı£º´¦Àí½ÓÊÕÊı¾İÖĞ¶Ï£¬´æÈë»º³åÇø£¬²¢ÔÚÓöµ½»Ø³µÊ±±ê¼ÇÍê³É
-void UART1_IRQHandler(void)
+/**
+ * @brief æ§åˆ¶è´Ÿå·æ®µæ˜¾ç¤º
+ * @param enable é 0 æ˜¾ç¤ºè´Ÿå·ï¼Œ0 å…³é—­è´Ÿå·
+ */
+static void LCD_ShowMinus(uint8_t enable)
 {
-    // ¼ì²éÊÇ·ñÊÇ¡°ÊÕµ½Êı¾İ¡±ÖĞ¶Ï
-    if (UART_GetITStatus(UART1, UART_IT_RX) != RESET)
-    {
-        char res = (char)UART_ReceiveData(UART1);
-        
-        if (res == '\r' || res == '\n') {
-            if (g_rx_index > 0) {
-                g_rx_buffer[g_rx_index] = '\0'; // Ç¿ÖÆ·â¿Ú
-                g_rx_completed = 1; 
-                // ×¢Òâ£ºÕâÀï²»ÒªÔÚÖĞ¶ÏÀï printf£¬»áÍÏÂıÊ±Ğòµ¼ÖÂ¶ª°ü
+    uint8_t com;
+    uint8_t seg;
+    SLCD_SearchName("1G ", &com, &seg);
+    if ((com != 0xFFU) && (seg != 0xFFU)) {
+        SLCD_WriteBit(com, SLCD_SCH[seg].Line, SLCD_SCH[seg].LineGroup, enable);
+    }
+}
+/**
+ * @brief æŒ‰å½“å‰å•ä½æ ¼å¼æ˜¾ç¤ºæµ‹é‡å€¼
+ * @param value å…¬åˆ¶æ—¶å•ä½ä¸º 0.001mmï¼Œè‹±åˆ¶æ—¶å•ä½ä¸º 0.00005inch åŠä½
+ * @param unit_mode 0 è¡¨ç¤º mmï¼Œ1 è¡¨ç¤º inch
+ */
+static void LCD_ShowNumber(int32_t value, uint8_t unit_mode)
+{
+    char buf[8];
+    uint8_t is_negative = 0U;
+    int32_t abs_value;
+    int32_t centi_value;
+    uint8_t inch_half_5 = 0U;
+    uint8_t display_precision;
+    uint8_t i;
+    /* æ˜¾ç¤ºå€¼æ²¡æœ‰å˜åŒ–æ—¶ä¸é‡å¤å†™ LCDï¼Œå‡å°‘æ–­ç å±é—ªçƒ */
+    if (value == s_last_display) {
+        return;
+    }   
+    s_last_display = value;
+    if (value < 0) {
+        is_negative = 1U;
+        abs_value = -value;
+    } else {
+        abs_value = value;
+    }
+    /* å…¬åˆ¶æ˜¾ç¤ºï¼šå°äº 10mm æ˜¾ç¤º 3.000ï¼Œè¶…è¿‡ 10mm æ˜¾ç¤º 12.000 */
+    if (unit_mode == 0U) {
+        LCD_SetIcon("P4 ", 0U);
+        display_precision = Postern_GetMetricPrecision();
+        if (display_precision == 2U) {
+            /* åé—¨é€‰é¡¹ 1ï¼šç™¾åˆ†ä½æ˜¾ç¤ºå†…éƒ¨ä»ä½¿ç”¨ 0.001mm è®¡ç®—ï¼Œåªåœ¨æ˜¾ç¤ºæ—¶å››èˆäº”å…¥åˆ° 0.01mm */
+            centi_value = (abs_value + 5L) / 10L;
+            if (centi_value > 99999L) {
+                centi_value = 99999L;
             }
-        } 
-        else {
-            // Ö»ÓĞÔÚÃ»ÂúÇÒÃ»ÔÚ´¦ÀíÊ±²Å´æÊı¾İ
-            if (g_rx_index < 63 && g_rx_completed == 0) {
-                g_rx_buffer[g_rx_index++] = res;
+            if (centi_value == 0L) {
+                is_negative = 0U;
+            }
+            sprintf(buf, "%05ld", centi_value);
+            if (centi_value < 1000L) {
+                SLCD_DisplayNumber2(0U, ' ', 0U);
+                SLCD_DisplayNumber2(1U, ' ', 0U);
+                SLCD_DisplayNumber2(2U, buf[2], 1U);
+                SLCD_DisplayNumber2(3U, buf[3], 0U);
+                SLCD_DisplayNumber2(4U, buf[4], 0U);
+            } else if (centi_value < 10000L) {
+                SLCD_DisplayNumber2(0U, ' ', 0U);
+                for (i = 1U; i < 5U; i++) {
+                    SLCD_DisplayNumber2(i, buf[i], (i == 2U) ? 1U : 0U);
+                }
+            } else {
+                for (i = 0U; i < 5U; i++) {
+                    SLCD_DisplayNumber2(i, buf[i], (i == 2U) ? 1U : 0U);
+                }
+            }
+        } else {
+            /* åé—¨é€‰é¡¹ 2ï¼šåƒåˆ†ä½æ˜¾ç¤ºé€‰é¡¹ 3 é¢„ç•™ï¼Œå½“å‰ä¹ŸæŒ‰åƒåˆ†ä½æ˜¾ç¤º */
+            if (abs_value > 99999L) {
+                abs_value = 99999L;
+            }
+            if (abs_value < 10000L) {
+                sprintf(buf, "%04ld", abs_value);
+                SLCD_DisplayNumber2(0U, ' ', 0U);
+                for (i = 0U; i < 4U; i++) {
+                    SLCD_DisplayNumber2((uint8_t)(i + 1U), buf[i], (i == 0U) ? 1U : 0U);
+                }
+            } else {
+                sprintf(buf, "%05ld", abs_value);
+                for (i = 0U; i < 5U; i++) {
+                    SLCD_DisplayNumber2(i, buf[i], (i == 1U) ? 1U : 0U);
+                }
             }
         }
-        UART_ClearITPendingBit(UART1, UART_IT_RX);
+    } else {
+        /* è‹±åˆ¶æ˜¾ç¤ºï¼šä¸»æ•°å­—æ˜¾ç¤º 0.0000ï¼ŒP4 åŠä½æ˜¾ç¤ºæœ€åçš„ 5 */
+        display_precision = Postern_GetMetricPrecision();
+        inch_half_5 = (uint8_t)(abs_value & 0x01L);
+        abs_value = abs_value / 2L;
+        if (abs_value > 99999L) {
+            abs_value = 99999L;
+            inch_half_5 = 0U;
+        }
+        if ((abs_value == 0L) && (inch_half_5 == 0U)) {
+            is_negative = 0U;
+        }
+        sprintf(buf, "%05ld", abs_value);
+        if (display_precision == 2U) {
+            if (abs_value < 10000L) {
+                SLCD_DisplayNumber2(0U, ' ', 0U);
+                SLCD_DisplayNumber2(1U, buf[1], 1U);
+                SLCD_DisplayNumber2(2U, buf[2], 0U);
+                SLCD_DisplayNumber2(3U, buf[3], 0U);
+                SLCD_DisplayNumber2(4U, buf[4], 0U);
+            } else {
+                for (i = 0U; i < 5U; i++) {
+                    SLCD_DisplayNumber2(i, buf[i], (i == 1U) ? 1U : 0U);
+                }
+            }
+        } else {
+            for (i = 0U; i < 5U; i++) {
+                SLCD_DisplayNumber2(i, buf[i], (i == 0U) ? 1U : 0U);
+            }
+        }
     }
-} 
+    LCD_SetIcon("P4 ", inch_half_5);
+    LCD_ShowMinus(is_negative);
+}
+/**
+ * @brief æ ¡å‡†ç§»åŠ¨è¿‡ç¨‹ä¸­æ˜¾ç¤ºä¼ æ„Ÿå™¨åŸå§‹å€¼
+ * @param raw_value SN7750A01 å½“å‰æœ‰ç¬¦å·åŸå§‹å€¼
+ */
+/**
+ * @brief åé—¨èœå•åªæ˜¾ç¤º 1/2/3 å½“å‰é€‰é¡¹ï¼Œä¸å¸¦å°æ•°ç‚¹å’Œæ™®é€šæµ‹é‡å›¾æ ‡
+ */
+static void LCD_ShowPosternOption(uint8_t option)
+{
+    static uint8_t s_last_option = 0xFFU;
+    if (option == s_last_option) {
+        return;
+    }
+    s_last_option = option;
+    SLCD_Clear(0U);
+    SLCD_DisplayNumber2(0U, ' ', 0U);
+    SLCD_DisplayNumber2(1U, ' ', 0U);
+    SLCD_DisplayNumber2(2U, ' ', 0U);
+    SLCD_DisplayNumber2(3U, ' ', 0U);
+    SLCD_DisplayNumber2(4U, (char)('0' + option), 0U);
+    LCD_ShowMinus(0U);
+    s_last_display = DISPLAY_FORCE_REFRESH;
+}
 
-// °´¼üÍâ²¿ÖĞ¶ÏÅäÖÃº¯Êı£ºÅäÖÃ PA0 ÎªÍâ²¿ÖĞ¶ÏÊäÈë£¬´¥·¢Ê±¸üĞÂ g_pa0_press ×´Ì¬
+static void LCD_ShowRawNumber(int32_t raw_value)
+{
+    char buf[8];
+    uint8_t is_negative = 0U;
+    int32_t abs_value;
+    uint8_t i;
+    if (raw_value < 0) {
+        is_negative = 1U;
+        abs_value = -raw_value;
+    } else {
+        abs_value = raw_value;
+    }
+    if (abs_value > 99999L) {
+        abs_value = 99999L;
+    }
+    sprintf(buf, "%05ld", abs_value);
+    for (i = 0U; i < 5U; i++) {
+        SLCD_DisplayNumber2(i, buf[i], 0U);
+    }
+    LCD_SetIcon("P4 ", 0U);
+    LCD_ShowMinus(is_negative);
+    s_last_display = DISPLAY_FORCE_REFRESH;
+}
+/**
+ * @brief åˆ·æ–° ABSã€å•ä½ã€æ–¹å‘ã€æå€¼å’Œå…¬å·®ç­‰çŠ¶æ€å›¾æ ‡
+ * @param value å½“å‰æ˜¾ç¤ºå€¼ï¼Œç”¨äºåˆ¤æ–­å…¬å·®èŒƒå›´å›¾æ ‡
+ */
+static void LCD_UpdateStatusIcons(int32_t value)
+{
+    uint8_t show_w9 = 0U;
+    uint8_t show_l2 = 0U;
+    uint8_t show_l1 = 0U;
+    LCD_SetIcon("W6 ", s_abs_mode);
+    LCD_SetIcon("MM ", (s_unit_mode == 0U));
+    LCD_SetIcon("IN ", (s_unit_mode != 0U));
+    LCD_SetIcon("L5 ", (s_direction_sign > 0));
+    LCD_SetIcon("L4 ", (s_direction_sign < 0));
+    LCD_SetIcon("L3 ", (s_measure_mode != 0U));
+    LCD_SetIcon("W7 ", (s_tol_mode == 1U));
+    LCD_SetIcon("W8 ", (s_tol_mode == 2U));
+    if (s_tol_mode == 1U) {
+        if (value > s_limit_up) {
+            show_l2 = 1U;
+        } else if (value < s_limit_down) {
+            show_w9 = 1U;
+        } else {
+            show_l1 = 1U;
+        }
+    } else if (s_tol_mode == 2U) {
+        if (s_edit_target == 0U) {
+            show_l2 = 1U;
+        } else {
+            show_w9 = 1U;
+        }
+    } else {
+        show_w9 = (s_measure_mode == 1U);
+        show_l2 = (s_measure_mode == 2U);
+        show_l1 = 0U;
+    }
+    LCD_SetIcon("W9 ", show_w9);
+    LCD_SetIcon("L2 ", show_l2);
+    LCD_SetIcon("L1 ", show_l1);
+}
+/**
+ * @brief è¿›å…¥ä½åŠŸè€—å‰æ¸…ç©º LCDï¼Œé¿å…æ–­ç å±æ®‹å½±
+ */
+static void LCD_Clear_Before_Sleep(void)
+{
+    SLCD_Clear(0U);
+    APP_DelayCycles(300000U);
+    SLCD_Clear(0U);
+    APP_DelayCycles(300000U);
+}
+/**
+ * @brief åˆå§‹åŒ–æŒ‰é”® GPIOï¼Œå¹¶é…ç½® PA0 å¤–éƒ¨ä¸­æ–­
+ */
+static void Platform_Capture_Startup_Zero(void)
+{
+    uint8_t valid_count = 0U;
+    uint8_t attempt_count = 0U;
+    int64_t raw_sum = 0;
+    int32_t raw_value = 0;
+
+    SLCD_Clear(1U);
+    s_last_display = DISPLAY_FORCE_REFRESH;
+
+    while ((valid_count < STARTUP_ZERO_FRAME_COUNT) &&
+           (attempt_count < STARTUP_ZERO_MAX_ATTEMPTS)) {
+        attempt_count++;
+        READ_DATA_OUT();
+        if (g_sn7750_frame_valid != 0U) {
+            raw_value = g_sn7750_signed_raw;
+            raw_sum += raw_value;
+            valid_count++;
+        }
+        APP_DelayCycles(200000U);
+    }
+
+    if (valid_count != 0U) {
+        raw_value = (int32_t)(raw_sum / valid_count);
+    } else {
+        raw_value = g_sn7750_signed_raw;
+    }
+
+    s_zero_offset = raw_value;
+    s_abs_offset = raw_value;
+    s_is_first_run = 0U;
+    Reset_Display_Filter();
+    s_last_display = DISPLAY_FORCE_REFRESH;
+}
+
+/* æŒ‰é”®é…ç½® */
+void Key_Configure(void)
+{
+    GPIO_InitTypeDef gpio;
+    /* æ‰“å¼€æŒ‰é”®ç«¯å£ã€PWR å’Œ EXTI ç›¸å…³æ—¶é’Ÿ */
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIOA | RCC_AHBPeriph_GPIOC | RCC_AHBPeriph_GPIOD, ENABLE);
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);
+    GPIO_StructInit(&gpio);
+    gpio.GPIO_Mode = GPIO_Mode_IPU;
+    gpio.GPIO_Pin = GPIO_Pin_11 | GPIO_Pin_12;
+    GPIO_Init(GPIOA, &gpio);
+    gpio.GPIO_Mode = GPIO_Mode_IPU;
+    gpio.GPIO_Pin = GPIO_Pin_13;
+    GPIO_Init(GPIOC, &gpio);
+    gpio.GPIO_Pin = GPIO_Pin_7;
+    GPIO_Init(GPIOD, &gpio);
+    /* PA0 ä½¿ç”¨ä¸Šå‡æ²¿å¤–éƒ¨ä¸­æ–­ï¼Œç¡çœ æ—¶ä½œä¸ºå”¤é†’é”®ï¼Œè¿è¡Œæ—¶ä½œä¸ºå…³æœºé”® */
+}
+
 void PA0_Key_EXTI_Init(void)
 {
     GPIO_InitTypeDef gpio;
@@ -180,600 +424,652 @@ void PA0_Key_EXTI_Init(void)
     NVIC_InitTypeDef nvic;
 
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIOA, ENABLE);
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG | RCC_APB2Periph_EXTI, ENABLE);
 
-    gpio.GPIO_Pin  = GPIO_Pin_0;
-    gpio.GPIO_Mode = GPIO_Mode_FLOATING; 
+    GPIO_StructInit(&gpio);
+    gpio.GPIO_Pin = GPIO_Pin_0;
+    gpio.GPIO_Mode = GPIO_Mode_FLOATING;
     GPIO_Init(GPIOA, &gpio);
 
     SYSCFG_EXTILineConfig(EXTI_PortSourceGPIOA, EXTI_PinSource0);
-
-    exti.EXTI_Line    = EXTI_Line0;
-    exti.EXTI_Mode    = EXTI_Mode_Interrupt;
-    exti.EXTI_Trigger = EXTI_Trigger_Rising; /* ²¶×½µçÈİ´øÀ´µÄË²¼ä¸ßµçÆ½ */
+    EXTI_ClearITPendingBit(EXTI_Line0);
+    EXTI_StructInit(&exti);
+    exti.EXTI_Line = EXTI_Line0;
+    exti.EXTI_Mode = EXTI_Mode_Interrupt;
+    exti.EXTI_Trigger = EXTI_Trigger_Rising;
     exti.EXTI_LineCmd = ENABLE;
     EXTI_Init(&exti);
-
     nvic.NVIC_IRQChannel = EXTI0_1_IRQn;
-    nvic.NVIC_IRQChannelPriority = 0; 
+    nvic.NVIC_IRQChannelPriority = 0U;
     nvic.NVIC_IRQChannelCmd = ENABLE;
     NVIC_Init(&nvic);
 }
-
-/*---------------- ÖĞ¶Ïº¯Êı ----------------*/
+/**
+ * @brief PA0 å¤–éƒ¨ä¸­æ–­æœåŠ¡å‡½æ•°
+ */
 void EXTI0_1_IRQHandler(void)
 {
-    if(EXTI_GetITStatus(EXTI_Line0) != RESET)
-    {
-        g_pa0_abs_trigger = 1;
+    if (EXTI_GetITStatus(EXTI_Line0) != RESET) {
+        /* ä½åŠŸè€—çŠ¶æ€ä¸‹ PA0 åªä½œä¸ºå”¤é†’äº‹ä»¶ï¼Œä¸ç«‹å³æ‰§è¡Œå…³æœºè¯·æ±‚ */
         EXTI_ClearITPendingBit(EXTI_Line0);
+
+        if (s_low_power_active != 0U) {
+            s_pa0_wakeup_event = 1U;
+        } else {
+            s_pa0_power_request = 1U;
+        }
+    }
+}
+/**
+ * @brief STOP æ¨¡å¼å”¤é†’åæ¢å¤ç³»ç»Ÿæ—¶é’Ÿã€LCDã€æŒ‰é”®ã€ä¸²å£å’Œç”µé‡é‡‡æ ·
+ * @param pa0_wake é 0 è¡¨ç¤ºæœ¬æ¬¡ç”± PA0 å”¤é†’ï¼Œç”¨äºå±è”½å”¤é†’ç¬é—´è¯¯è§¦å‘ç”µæºé”®
+ */
+static void Platform_Recover_From_Stop(uint8_t pa0_wake)
+{
+    (void)pa0_wake;
+    s_pa0_power_request = 0U;
+    s_pa0_debounce_count = PA0_WAKE_DEBOUNCE_COUNT;
+
+    /* STOP å”¤é†’åç³»ç»Ÿæ—¶é’Ÿä¼šå˜åŒ–ï¼Œå¿…é¡»é‡æ–°åˆå§‹åŒ–ä¾èµ–æ—¶é’Ÿçš„å¤–è®¾ */
+    SystemInit();
+    SLCD_Configure();
+    Power_Configure();
+    CPLD_Configure();
+    Key_Configure();
+    PA0_Key_EXTI_Init();
+    /* UART1 è°ƒè¯•ä¸²å£æš‚æ—¶ä¸æ¢å¤
+       å½“å‰é˜¶æ®µä½åŠŸè€—å”¤é†’ååªæ¢å¤æ˜¾ç¤ºã€æŒ‰é”®ã€ADC å’Œå®¹æ …é‡‡æ ·ï¼Œå‡å°‘è°ƒè¯•å¤–è®¾å¯¹ç¨³å®šæ€§çš„å½±å“ */
+    s_pa0_power_request = 0U;
+    Reset_Display_Filter();
+    s_last_display = DISPLAY_FORCE_REFRESH;
+    EXTI_ClearITPendingBit(EXTI_Line0);
+}
+
+/**
+ * @brief æ¶ˆè´¹ PA0 ç”µæºé”®è¯·æ±‚ï¼Œå¹¶åœ¨å…è®¸æ—¶è¿›å…¥ STOP ä¼‘çœ 
+ * @return 1 è¡¨ç¤ºæœ¬è½®å·²ç»å¤„ç†ç”µæºé”®å¹¶è¿›å…¥è¿‡ä¼‘çœ ï¼Œ0 è¡¨ç¤ºæ²¡æœ‰ç”µæºé”®è¯·æ±‚
+ * @note PA0 æ˜¯ç‹¬ç«‹ç”µæºé”®ï¼Œä¸åº”å—æ ¡å‡†ã€åé—¨èœå•ã€æ™®é€šæµ‹é‡æ¨¡å¼å½±å“
+ */
+static uint8_t Platform_Handle_Power_Key_Request(void)
+{
+    if (s_pa0_debounce_count > 0U) {
+        s_pa0_debounce_count--;
+    }
+
+    if (s_pa0_power_request == 0U) {
+        return 0U;
+    }
+
+    s_pa0_power_request = 0U;
+    if (s_pa0_debounce_count != 0U) {
+        return 0U;
+    }
+
+    Enter_Deep_Sleep();
+    s_last_display = DISPLAY_FORCE_REFRESH;
+    return 1U;
+}
+/**
+ * @brief æ™®é€šé•¿æŒ‰ä¼‘çœ å…¥å£
+ */
+void Enter_Deep_Sleep(void)
+{
+    uint8_t pa0_wake;
+    LCD_Clear_Before_Sleep();
+    s_pa0_power_request = 0U;
+    s_pa0_wakeup_event = 0U;
+    s_pa0_debounce_count = 0U;
+    s_last_display = DISPLAY_FORCE_REFRESH;
+    Platform_Prepare_Stop_Entry();
+    s_low_power_active = 1U;
+    /* è¿›å…¥ STOPï¼Œç­‰å¾… PA0 å¤–éƒ¨ä¸­æ–­å”¤é†’ */
+    PWR_EnterSTOPMode(PWR_MODE_STOP, PWR_STOPEntry_WFI);
+    s_low_power_active = 0U;
+    pa0_wake = s_pa0_wakeup_event;
+    s_pa0_wakeup_event = 0U;
+    Platform_Recover_From_Stop(pa0_wake);
+}
+/**
+ * @brief ä½ç”µé‡ä¿æŠ¤ä¼‘çœ å…¥å£
+ * @details ç”µé‡ä»ä½äºå¼€æœºé˜ˆå€¼æ—¶ä¼šåå¤æ¸…å±å¹¶è¿›å…¥ STOPï¼Œç›´åˆ°ç”µå‹æ¢å¤åæ‰å›åˆ°ä¸»æµç¨‹
+ */
+static void Platform_Enter_LowBattery_Sleep(void)
+{
+    uint8_t pa0_wake;
+    do {
+        LCD_Clear_Before_Sleep();
+        s_pa0_power_request = 0U;
+        s_pa0_wakeup_event = 0U;
+        s_pa0_debounce_count = 0U;
+        s_last_display = DISPLAY_FORCE_REFRESH;
+        Platform_Prepare_Stop_Entry();
+        s_low_power_active = 1U;
+        /* è¿›å…¥ STOPï¼Œç­‰å¾… PA0 å¤–éƒ¨ä¸­æ–­å”¤é†’ */
+        PWR_EnterSTOPMode(PWR_MODE_STOP, PWR_STOPEntry_WFI);
+        s_low_power_active = 0U;
+        pa0_wake = s_pa0_wakeup_event;
+        s_pa0_wakeup_event = 0U;
+        Platform_Recover_From_Stop(pa0_wake);
+    } while (Power_Is_Wake_Voltage_Enough() == 0U);
+    Power_Mark_LowBattery_WakeReady();
+}
+/**
+ * @brief å¤„ç†ä½ç”µé‡å”¤é†’åçš„ä¿å­˜å€¼é—ªçƒå’Œé‡æ–°å½’é›¶
+ * @param raw_value å½“å‰åŸå§‹å€¼ï¼Œç”¨ä½œæ–°çš„å¼€æœºé›¶ç‚¹
+ * @return 1 è¡¨ç¤ºå·²å®Œæˆæ¢å¤æµç¨‹ï¼Œ0 è¡¨ç¤ºæ²¡æœ‰æ¢å¤è¯·æ±‚
+ */
+static uint8_t Platform_Handle_LowBattery_Restore(int32_t raw_value)
+{
+    uint8_t i;
+    int32_t saved_value;
+    uint8_t saved_unit;
+    if (Power_Consume_Restore_Request() == 0U) {
+        return 0U;
+    }
+    /* å¦‚æœä½ç”µé‡ä¼‘çœ å‰ä¿å­˜è¿‡æµ‹é‡å€¼ï¼Œå”¤é†’åå…ˆé—ªçƒä¸‰æ¬¡æç¤ºç”¨æˆ· */
+    if (Power_Has_Saved_Measure() != 0U) {
+        saved_value = Power_Get_Saved_Measure();
+        saved_unit = Power_Get_Saved_Unit_Mode();
+        for (i = 0U; i < 3U; i++) {
+            LCD_ShowNumber(saved_value, saved_unit);
+            LCD_UpdateStatusIcons(saved_value);
+            APP_DelayCycles(450000U);
+            SLCD_Clear(0U);
+            s_last_display = DISPLAY_FORCE_REFRESH;
+            APP_DelayCycles(450000U);
+        }
+        Power_Clear_Saved_Measure();
+    }
+    s_zero_offset = raw_value;
+    s_abs_offset = raw_value;
+    s_abs_mode = 0U;
+    s_measure_mode = 0U;
+    s_max_val = -9999999L;
+    s_min_val = 9999999L;
+    s_is_first_run = 0U;
+    Reset_Display_Filter();
+    s_last_display = DISPLAY_FORCE_REFRESH;
+    return 1U;
+}
+/**
+ * @brief å°†ä¼ æ„Ÿå™¨åŸå§‹å€¼è½¬æ¢æˆå½“å‰å•ä½ä¸‹çš„æ˜¾ç¤ºå€¼
+ * @param true_raw å½“å‰æœ‰ç¬¦å·åŸå§‹å€¼
+ * @return å…¬åˆ¶è¿”å› 0.001mm å•ä½ï¼Œè‹±åˆ¶è¿”å› 0.00005inch åŠä½å•ä½
+ */
+static int32_t Get_Display_Value(int32_t true_raw)
+{
+    int32_t diff_raw;
+    int32_t um_value;
+    if (s_is_first_run != 0U) {
+        s_zero_offset = true_raw;
+        s_abs_offset = true_raw;
+        s_is_first_run = 0U;
+    }
+    if (s_abs_mode != 0U) {
+        diff_raw = true_raw - s_abs_offset;
+    } else {
+        diff_raw = true_raw - s_zero_offset;
+    }
+    um_value = (int32_t)(((int64_t)diff_raw * RULER_UM_NUMERATOR) / RULER_UM_DENOMINATOR);
+    /* å¦‚æœå·²ç»å®Œæˆ 6 ç‚¹æ ¡å‡†ï¼Œä¼˜å…ˆä½¿ç”¨æ ¡å‡†è¡¨ä¿®æ­£çº¿æ€§è¯¯å·® */
+    um_value = Calibration_ApplyToUm(diff_raw, um_value);
+    if (s_unit_mode != 0U) {
+        if (Postern_GetMetricPrecision() == 2U) {
+            return (int32_t)(((int64_t)um_value * INCH_COARSE_HALF_STEP_NUMERATOR) / INCH_DISPLAY_DENOMINATOR);
+        }
+        return (int32_t)(((int64_t)um_value * INCH_FINE_HALF_STEP_NUMERATOR) / INCH_DISPLAY_DENOMINATOR);
+    }
+    return um_value;
+}
+/**
+ * @brief å¤ä½æ˜¾ç¤ºæ»¤æ³¢å™¨
+ */
+static void Reset_Display_Filter(void)
+{
+    s_display_filter_ready = 0U;
+}
+
+/**
+ * @brief å¯¹æ˜¾ç¤ºå€¼åšæ­»åŒºæ»¤æ³¢ï¼ŒæŠ‘åˆ¶æ­£è´Ÿ 10 å†…çš„å°å¹…è·³åŠ¨
+ * @param new_value æœ€æ–°è®¡ç®—å‡ºçš„æ˜¾ç¤ºå€¼
+ * @return æ»¤æ³¢åçš„ç¨³å®šæ˜¾ç¤ºå€¼
+ */
+static int32_t Filter_Display_Value(int32_t new_value)
+{
+    int32_t diff;
+    int32_t abs_diff;
+    if (s_display_filter_ready == 0U) {
+        s_display_filter_value = new_value;
+        s_display_filter_ready = 1U;
+        return s_display_filter_value;
+    }
+
+    diff = new_value - s_display_filter_value;
+    abs_diff = (diff < 0) ? -diff : diff;
+
+    if (abs_diff > DISPLAY_FILTER_DEADBAND) {
+        s_display_filter_value = new_value;
+    }
+
+    return s_display_filter_value;
+}
+/**
+ * @brief æ‰«æå¹¶å¤„ç†æŒ‰é”®åŠŸèƒ½
+ * @param true_raw å½“å‰åŸå§‹å€¼ï¼Œç”¨äºæ¸…é›¶å’Œä½åŠŸè€—å‰è®°å½•åŸºå‡†
+ * @return 1 è¡¨ç¤ºæœ¬è½®å·²è¿›å…¥ç‰¹æ®Šæµç¨‹ï¼Œ0 è¡¨ç¤ºç»§ç»­æ™®é€šæ˜¾ç¤ºæµç¨‹
+ */
+/**
+ * @brief æ‰§è¡Œä¸€æ¬¡ ABS æŒ‰é”®åŠ¨ä½œ
+ * @details ç°åœ¨ ABS ç”± K2 é•¿æŒ‰è§¦å‘ï¼›PA0 å·²æ”¹ä¸ºç‹¬ç«‹ç”µæºé”®ï¼Œä¸å†å‚ä¸ ABS/æ ¡å‡†è¿å‡»
+ */
+static void Handle_Abs_Action(void)
+{
+    s_abs_mode = !s_abs_mode;
+    Reset_Display_Filter();
+    s_last_display = DISPLAY_FORCE_REFRESH;
+}
+
+/**
+ * @brief æ‰§è¡Œä¸€æ¬¡è°ƒè¯•/æ ¡å‡†å…¥å£é”®åŠ¨ä½œ
+ * @details K3 åŸæ¥æ˜¯å…¬è‹±åˆ¶è½¬æ¢é”®ï¼Œç°åœ¨æ”¹ä¸ºè°ƒè¯•é”®ï¼›è¿ç»­çŸ­æŒ‰ 7 æ¬¡è¿›å…¥é¦–æ¬¡æ ¡å‡†
+ *          æ ¡å‡†å®Œæˆä¿å­˜åä¼šé”å®šï¼ŒåæœŸä¸èƒ½é‡æ–°è¿›å…¥ï¼Œé™¤éé‡æ–°çƒ§å½•ç¨‹åºè®©æ ¡å‡†è¡¨å¤±æ•ˆ
+ */
+static uint8_t Handle_Debug_Key_Action(void)
+{
+    if (Calibration_RecordAbsPress() != 0U) {
+        s_abs_mode = 0U;
+        s_unit_mode = 0U;
+        Reset_Display_Filter();
+        s_last_display = DISPLAY_FORCE_REFRESH;
+        return 1U;
+    }
+    return 0U;
+}
+
+/**
+ * @brief åˆ¤æ–­æŸä¸ªæŒ‰é”®åŠ¨ä½œåœ¨å½“å‰å·¥ä½œæ¨¡å¼ä¸‹æ˜¯å¦å…è®¸æ‰§è¡Œ
+ * @details
+ * è¿™é‡Œé›†ä¸­ç»´æŠ¤â€œæ¨¡å¼äº’é”â€è§„åˆ™ï¼Œé¿å…æ¯ä¸ªæŒ‰é”®åˆ†æ”¯é‡Œæ•£è½å¾ˆå¤šæ¡ä»¶ï¼š
+ * 1. æ™®é€šæµ‹é‡æ¨¡å¼ï¼šå…è®¸å½’é›¶ã€ABSã€å•ä½åˆ‡æ¢ã€æ–¹å‘åˆ‡æ¢ã€è¿›å…¥ MAX/MIN/RANã€è¿›å…¥ TOL/SET
+ * 2. MAX/MIN/RAN æ¨¡å¼ï¼šK2 çŸ­æŒ‰åªå…è®¸æ¸…æå€¼ï¼Œä¸å…è®¸æ”¹é›¶ç‚¹ï¼›åŒæ—¶ç¦æ­¢ TOL/SETï¼Œé¿å…ä¸¤ä¸ªç»Ÿè®¡/åˆ¤å®šæ¨¡å¼å åœ¨ä¸€èµ·
+ * 3. TOL åˆ¤å®šæ¨¡å¼ï¼šä¸å…è®¸å½’é›¶ã€ABSã€å•ä½åˆ‡æ¢ã€æ–¹å‘åˆ‡æ¢å’Œ MAX/MIN/RANï¼Œåªå…è®¸é€€å‡º TOL æˆ–é•¿æŒ‰è¿›å…¥ SET
+ * 4. SET è®¾ç½®æ¨¡å¼ï¼šåªå…è®¸ç¼–è¾‘å…¬å·®æ•°å€¼ã€åˆ‡æ¢ä¸Šä¸‹é™ã€é€€å‡º SETï¼›å…¶å®ƒæµ‹é‡ç±»åŠ¨ä½œå…¨éƒ¨å±è”½
+ * 5. ABS æ¨¡å¼ï¼šK2 çŸ­æŒ‰ä¸æ”¹ INC é›¶ç‚¹ï¼Œé¿å…ç”¨æˆ·åœ¨ç»å¯¹æ¨¡å¼ä¸‹è¯¯æŠŠç›¸å¯¹é›¶ç‚¹è¦†ç›–
+ */
+static uint8_t Platform_Is_Key_Action_Allowed(KeyAction_t action)
+{
+    switch (action) {
+        case KEY_ACTION_ZERO:
+            return ((s_tol_mode == 0U) && (s_measure_mode == 0U) && (s_abs_mode == 0U)) ? 1U : 0U;
+
+        case KEY_ACTION_CLEAR_EXTREME:
+            return ((s_tol_mode == 0U) && (s_measure_mode != 0U)) ? 1U : 0U;
+
+        case KEY_ACTION_ABS_TOGGLE:
+        case KEY_ACTION_DIRECTION_TOGGLE:
+            return ((s_tol_mode == 0U) && (s_measure_mode == 0U)) ? 1U : 0U;
+
+        case KEY_ACTION_MEASURE_MODE_NEXT:
+            return (s_tol_mode == 0U) ? 1U : 0U;
+
+        case KEY_ACTION_UNIT_SWITCH:
+            return ((s_tol_mode == 0U) && (s_measure_mode == 0U)) ? 1U : 0U;
+
+        case KEY_ACTION_TOL_TOGGLE:
+            return ((s_tol_mode != 2U) && (s_measure_mode == 0U)) ? 1U : 0U;
+
+        case KEY_ACTION_SET_TOGGLE:
+            return ((s_tol_mode == 2U) || (s_measure_mode == 0U)) ? 1U : 0U;
+
+        case KEY_ACTION_SET_DIGIT_NEXT:
+        case KEY_ACTION_SET_DIGIT_INC:
+        case KEY_ACTION_SET_TARGET_TOGGLE:
+            return (s_tol_mode == 2U) ? 1U : 0U;
+
+        default:
+            return 0U;
     }
 }
 
-void Enter_Deep_Sleep(void)
+static uint8_t Check_Buttons(int32_t true_raw)
 {
-    SLCD_Clear(0);
-    SLCD_Cmd(DISABLE);
-
-    /* Ë¯¾õÇ°£¬Çå¿Õ¿ÉÄÜ´æÔÚµÄ°´¼ü±êÖ¾£¬·ÀÖ¹ÃëĞÑ»òĞÑÀ´ÂÒÇĞ ABS */
-    g_pa0_abs_trigger = 0; 
-    EXTI_ClearITPendingBit(EXTI_Line0);
-    /* --- Í£»úË¯¾õ --- */
-    PWR_EnterSTOPMode(PWR_Regulator_LowPower, PWR_STOPEntry_WFI);
-    /* --- ËÕĞÑ --- */
-    SystemInit(); 
-    PLATFORM_InitDelay(); 
-
-    SLCD_Configure();
-    s_last_display = -999999; 
-    
-    /* ĞÑÀ´ºó£¬°Ñ»½ĞÑÊ±²úÉúµÄÄÇ¸öÂö³å±êÖ¾Î»³Ôµô£¬²»×÷Îª ABS ÇĞ»» */
-    g_pa0_abs_trigger = 0;
+    int32_t *target_limit;
+    int32_t pow10[5] = {10000, 1000, 100, 10, 1};
+    int32_t val;
+    int32_t p_val;
+    int32_t d_val;
+    static uint16_t k2_press_timer = 0U;
+    static uint8_t k2_was_pressed = 0U;
+    static uint16_t k3_press_timer = 0U;
+    static uint8_t k3_was_pressed = 0U;
+    static uint16_t k5_press_timer = 0U;
+    static uint8_t k5_was_pressed = 0U;
+    /* PA0 æ˜¯ç‹¬ç«‹ç”µæºé”®ï¼Œç»Ÿä¸€äº¤ç»™å…¬å…±å…¥å£å¤„ç†ï¼Œä¿è¯æ™®é€šæµ‹é‡å’Œç‰¹æ®Šæ¨¡å¼è¡Œä¸ºä¸€è‡´ */
+    if (Platform_Handle_Power_Key_Request() != 0U) {
+        return 1U;
+    }
+    /* K2ï¼šçŸ­æŒ‰å½’é›¶æˆ–æ¸…æå€¼ï¼Œé•¿æŒ‰æ‰§è¡Œ ABS */
+    if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_12) == KEY_PRESS_LEVEL) {
+        k2_press_timer++;
+        k2_was_pressed = 1U;
+        if (k2_press_timer == KEY_LONG_COUNT) {
+            if (Platform_Is_Key_Action_Allowed(KEY_ACTION_ABS_TOGGLE) != 0U) {
+                Handle_Abs_Action();
+            }
+        }
+    } else if (k2_was_pressed != 0U) {
+        if ((k2_press_timer > KEY_SHORT_MIN_COUNT) && (k2_press_timer < KEY_LONG_COUNT)) {
+            if (Platform_Is_Key_Action_Allowed(KEY_ACTION_CLEAR_EXTREME) != 0U) {
+                s_max_val = -9999999L;
+                s_min_val = 9999999L;
+                Reset_Display_Filter();
+                s_last_display = DISPLAY_FORCE_REFRESH;
+            } else if (Platform_Is_Key_Action_Allowed(KEY_ACTION_ZERO) != 0U) {
+                s_zero_offset = true_raw;
+                Reset_Display_Filter();
+                s_last_display = DISPLAY_FORCE_REFRESH;
+            }
+        }
+        k2_press_timer = 0U;
+        k2_was_pressed = 0U;
+    }
+    /* K4ï¼šæ™®é€šæ¨¡å¼åˆ‡æ¢æœ€å¤§/æœ€å°/å·®å€¼ï¼Œè®¾ç½®æ¨¡å¼ç§»åŠ¨ç¼–è¾‘ä½ */
+    if (GPIO_ReadInputDataBit(GPIOD, GPIO_Pin_7) == KEY_PRESS_LEVEL) {
+        APP_DelayCycles(30000U);
+        if (GPIO_ReadInputDataBit(GPIOD, GPIO_Pin_7) == KEY_PRESS_LEVEL) {
+            if (Platform_Is_Key_Action_Allowed(KEY_ACTION_SET_DIGIT_NEXT) != 0U) {
+                s_edit_digit = (uint8_t)((s_edit_digit + 1U) % 5U);
+                Reset_Display_Filter();
+                s_last_display = DISPLAY_FORCE_REFRESH;
+            } else if (Platform_Is_Key_Action_Allowed(KEY_ACTION_MEASURE_MODE_NEXT) != 0U) {
+                s_measure_mode = (uint8_t)((s_measure_mode + 1U) % 4U);
+                if (s_measure_mode == 1U) {
+                    s_max_val = -9999999L;
+                    s_min_val = 9999999L;
+                }
+                Reset_Display_Filter();
+                s_last_display = DISPLAY_FORCE_REFRESH;
+            }
+            while (GPIO_ReadInputDataBit(GPIOD, GPIO_Pin_7) == KEY_PRESS_LEVEL) {
+                APP_DelayCycles(20000U);
+            }
+        }
+    }
+    /* K3ï¼šçŸ­æŒ‰åˆ‡æ¢å•ä½æˆ–ç¼–è¾‘æ•°å­—ï¼Œé•¿æŒ‰ç¿»è½¬æµ‹é‡æ–¹å‘ */
+    if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_11) == KEY_PRESS_LEVEL) {
+        k3_press_timer++;
+        k3_was_pressed = 1U;
+        if (k3_press_timer == KEY_LONG_COUNT) {
+            if (Platform_Is_Key_Action_Allowed(KEY_ACTION_DIRECTION_TOGGLE) != 0U) {
+                s_direction_sign = (int8_t)-s_direction_sign;
+                s_max_val = -9999999L;
+                s_min_val = 9999999L;
+                Reset_Display_Filter();
+                s_last_display = DISPLAY_FORCE_REFRESH;
+            }
+        }
+    } else if (k3_was_pressed != 0U) {
+        if ((k3_press_timer > KEY_SHORT_MIN_COUNT) && (k3_press_timer < KEY_LONG_COUNT)) {
+            if (Platform_Is_Key_Action_Allowed(KEY_ACTION_SET_DIGIT_INC) != 0U) {
+                target_limit = (s_edit_target == 0U) ? &s_limit_up : &s_limit_down;
+                val = *target_limit;
+                p_val = pow10[s_edit_digit];
+                d_val = (val / p_val) % 10;
+                val -= d_val * p_val;
+                d_val = (d_val + 1) % 10;
+                val += d_val * p_val;
+                *target_limit = val;
+                s_last_display = DISPLAY_FORCE_REFRESH;
+            } else if ((Platform_Is_Key_Action_Allowed(KEY_ACTION_UNIT_SWITCH) != 0U) &&
+                       (Handle_Debug_Key_Action() == 0U)) {
+                s_unit_mode = !s_unit_mode;
+                s_max_val = -9999999L;
+                s_min_val = 9999999L;
+                Reset_Display_Filter();
+                s_last_display = DISPLAY_FORCE_REFRESH;
+            }
+        }
+        k3_press_timer = 0U;
+        k3_was_pressed = 0U;
+    }
+    /* K5ï¼šçŸ­æŒ‰å¼€å…³å…¬å·®æˆ–åˆ‡æ¢ä¸Šä¸‹é™ï¼Œé•¿æŒ‰è¿›å…¥/é€€å‡ºå…¬å·®è®¾ç½® */
+    if (GPIO_ReadInputDataBit(GPIOC, GPIO_Pin_13) == KEY_PRESS_LEVEL) {
+        k5_press_timer++;
+        k5_was_pressed = 1U;
+        if (k5_press_timer == KEY_LONG_COUNT) {
+            if (Platform_Is_Key_Action_Allowed(KEY_ACTION_SET_TOGGLE) != 0U) {
+                if (s_tol_mode == 2U) {
+                    s_tol_mode = 0U;
+                } else {
+                    s_tol_mode = 2U;
+                    s_edit_target = 0U;
+                    s_edit_digit = 0U;
+                }
+                s_last_display = DISPLAY_FORCE_REFRESH;
+            }
+        }
+    } else if (k5_was_pressed != 0U) {
+        if ((k5_press_timer > KEY_SHORT_MIN_COUNT) && (k5_press_timer < KEY_LONG_COUNT)) {
+            if (Platform_Is_Key_Action_Allowed(KEY_ACTION_SET_TARGET_TOGGLE) != 0U) {
+                s_edit_target = !s_edit_target;
+                s_last_display = DISPLAY_FORCE_REFRESH;
+            } else if (Platform_Is_Key_Action_Allowed(KEY_ACTION_TOL_TOGGLE) != 0U) {
+                s_tol_mode = (s_tol_mode == 0U) ? 1U : 0U;
+                s_last_display = DISPLAY_FORCE_REFRESH;
+            }
+        }
+        k5_press_timer = 0U;
+        k5_was_pressed = 0U;
+    }
+    return 0U;
 }
 
+/* æ»¤æ³¢å‡½æ•° */
+/**
+ * @brief åé—¨èœå•æŒ‰é”®å¤„ç†
+ * @details æ ¡å‡†å®Œæˆåè¿›å…¥èœå•ï¼šK2 çŸ­æŒ‰è®© 1/2/3 å¾ªç¯ç´¯åŠ ï¼ŒK2 é•¿æŒ‰è®°ä¸€æ¬¡ ABSï¼›
+ *          ABS è¿ç»­ 7 æ¬¡åä¿å­˜å½“å‰é€‰é¡¹å¹¶é€€å‡ºPA0 åœ¨èœå•ä¸­ä»æ˜¯ç”µæºé”®
+ */
+static uint8_t Check_Postern_Buttons(void)
+{
+    static uint16_t k2_press_timer = 0U;
+    static uint8_t k2_was_pressed = 0U;
+    static uint16_t k3_press_timer = 0U;
+    static uint8_t k3_was_pressed = 0U;
 
-// ÅäÖÃ°´Å¥ÊäÈëÒı½ÅºÍÍâ²¿ÖĞ¶Ï
-void Key_Configure(void){
-   GPIO_InitTypeDef GPIO_InitStruct;
-    
-    // ¿ªÆôÊ±ÖÓ
-    RCC_AHBPeriphClockCmd( RCC_AHBPeriph_GPIOC | RCC_AHBPeriph_GPIOD, ENABLE);
-    RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR, ENABLE);
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);
+    Postern_Task();
 
-    // ÅäÖÃÆäËû°´¼üÎªÉÏÀ­ÊäÈë (Æ½Ê±Îª¸ß£¬°´ÏÂÎªµÍ)
-    GPIO_InitStruct.GPIO_Mode = GPIO_Mode_IPU; 
-    // K2(PA12), K3(PA11)
-    GPIO_InitStruct.GPIO_Pin = GPIO_Pin_12 | GPIO_Pin_11;
-    GPIO_Init(GPIOA, &GPIO_InitStruct);
-    // K4(PD7)
-    GPIO_InitStruct.GPIO_Pin = GPIO_Pin_7;
-    GPIO_Init(GPIOD, &GPIO_InitStruct);
-    // K5(PC13)
-    GPIO_InitStruct.GPIO_Pin = GPIO_Pin_13;
-    GPIO_Init(GPIOC, &GPIO_InitStruct);
+    if (Platform_Handle_Power_Key_Request() != 0U) {
+        return 1U;
+    }
+
+    if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_12) == KEY_PRESS_LEVEL) {
+        k2_press_timer++;
+        k2_was_pressed = 1U;
+    } else if (k2_was_pressed != 0U) {
+        if ((k2_press_timer > KEY_SHORT_MIN_COUNT) && (k2_press_timer < KEY_LONG_COUNT)) {
+            (void)Postern_RecordZeroPress();
+            s_last_display = DISPLAY_FORCE_REFRESH;
+        }
+        k2_press_timer = 0U;
+        k2_was_pressed = 0U;
+    }
+
+    if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_11) == KEY_PRESS_LEVEL) {
+        k3_press_timer++;
+        k3_was_pressed = 1U;
+    } else if (k3_was_pressed != 0U) {
+        if ((k3_press_timer > KEY_SHORT_MIN_COUNT) && (k3_press_timer < KEY_LONG_COUNT)) {
+            if (Postern_RecordAbsPress() != 0U) {
+                (void)Calibration_SavePosternOption(Postern_GetSelectedOption());
+                Reset_Display_Filter();
+                s_last_display = DISPLAY_FORCE_REFRESH;
+            }
+        }
+        k3_press_timer = 0U;
+        k3_was_pressed = 0U;
+    }
+
+    return 1U;
 }
 
-/* ======================== Ëã·¨×ÓÄ£¿é ======================== */
-// ¼òµ¥µÄ»¬¶¯´°¿ÚÖĞÖµÂË²¨£¬´°¿Ú´óĞ¡Îª5
-static int32_t Filter_Process(int32_t new_raw)
+int32_t Filter_Process(int32_t in)
 {
     static int32_t buf[5] = {0};
     static uint8_t init = 0;
-    int32_t max, min, sum;
-    uint8_t i;
+    static int32_t avg = 0;
 
-    if (!init)
+    int32_t temp[5];
+    uint8_t i,j;
+    int32_t t;
+
+    if(init < 5)
     {
-        for (i = 0; i < 5; i++)
-            buf[i] = new_raw;
-        init = 1;
+        buf[init++] = in;
+        avg = in;
+        return in;
     }
+
+    for(i=0;i<4;i++)
+        buf[i] = buf[i+1];
+
+    buf[4] = in;
+
+    for(i=0;i<5;i++)
+        temp[i]=buf[i];
+
+    for(i=0;i<4;i++)
+    {
+        for(j=0;j<4-i;j++)
+        {
+            if(temp[j] > temp[j+1])
+            {
+                t=temp[j];
+                temp[j]=temp[j+1];
+                temp[j+1]=t;
+            }
+        }
+    }
+
+    t = temp[2];
+
+    if((in - avg > 20) || (avg - in > 20))
+        avg = in;
     else
-    {
-        for (i = 4; i > 0; i--)
-            buf[i] = buf[i - 1];
-        buf[0] = new_raw;
-    }
+        avg = (avg * 3 + t) / 4;
 
-    max = min = sum = buf[0];
-    for (i = 1; i < 5; i++)
-    {
-        if (buf[i] > max)
-            max = buf[i];
-        if (buf[i] < min)
-            min = buf[i];
-        sum += buf[i];
-    }
-    return (sum - max - min) / 3;
+    return avg;
 }
 
-/* ¸ù¾İ²åÖµËã·¨»ñÈ¡²¹³¥ºóµÄÎïÀíÖµ */
-static int32_t Get_Compensated_Value(int32_t current_raw)
-{
-    uint8_t i;
-    int32_t std0, std1, raw0, raw1;
-    int64_t result; // Ê¹ÓÃ64Î»·ÀÖ¹³Ë·¨Òç³ö
-
-    // 1. ±ß½ç´¦Àí£ºÈç¹û¶ÁÊıĞ¡ÓÚ×îĞ¡Öµ»ò´óÓÚ×î´óÖµ£¬°´Ê×Î²Ğ±ÂÊÍâÍÆ
-    if (current_raw <= s_cal_table[0].raw) i = 0;
-    else if (current_raw >= s_cal_table[s_point_count-1].raw) i = s_point_count - 2;
-    else {
-        // 2. ²é±í£ºÑ°ÕÒµ±Ç° raw ÂäÔÚÄÄ¸öÇø¼ä [i, i+1]
-        for (i = 0; i < s_point_count - 1; i++) {
-            if (current_raw >= s_cal_table[i].raw && current_raw < s_cal_table[i+1].raw) {
-                break;
-            }
-        }
-    }
-
-    std0 = s_cal_table[i].std;
-    raw0 = s_cal_table[i].raw;
-    std1 = s_cal_table[i+1].std;
-    raw1 = s_cal_table[i+1].raw;
-
-    // 3. ºËĞÄÊıÑ§¹«Ê½£ºÁ½µãÊ½ÏßĞÔ²åÖµ
-    // y = y0 + (x - x0) * (y1 - y0) / (x1 - x0)
-    if (raw1 == raw0) return std0; // ·ÀÖ¹³ıÒÔ0
-    
-    result = (int64_t)std0 + (int64_t)(current_raw - raw0) * (std1 - std0) / (raw1 - raw0);
-
-    return (int32_t)result;
-}
-
-/* ½Ó¿Ú A: ´®¿Úµ¼³öµ±Ç°»úÆ÷µÄ×¨ÊôÇúÏßÊı¾İ (ÓÃÓÚ´óÊı¾İ·ÖÎö) */
-void Dump_Calibration_Data(void)
-{
-    uint8_t i;
-    printf("CAL_DATA_START\r\n");
-    for(i = 0; i < s_point_count; i++) {
-        printf("P%d:%ld,%ld\r\n", i, s_cal_table[i].std, s_cal_table[i].raw);
-    }
-    printf("CAL_DATA_END\r\n");
-}
-
-/* ½Ó¿Ú B: 5Ãë¿ìËÙµ¥µã¶ÔÆë (ÕûÌåÆ½ÒÆÇúÏß) */
-// µ±¹¤ÈËÈûÈëÒ»¸ö±ê×¼Á¿¿é(std_target)£¬µ«ÆÁÄ»ÏÔÊ¾²»×¼Ê±µ÷ÓÃ
-void Quick_Shift_Calibration(int32_t std_target, int32_t current_raw)
-{
-    int32_t measured_std;
-    int32_t error_offset;
-    uint8_t i;
-
-    // 1. ¼ÆËãÔÚµ±Ç°ÇúÏßÏÂ£¬Õâ¸öÄÚÂëËã³öÀ´µÄÎïÀíÖµÊÇ¶àÉÙ
-    measured_std = Get_Compensated_Value(current_raw);
-
-    // 2. ¼ÆËãÎó²îÆ«ÖÃ
-    error_offset = std_target - measured_std;
-
-    // 3. ÕûÌåÆ½ÒÆ£º°ÑËùÓĞĞ£×¼µãµÄ±ê×¼Öµ¶¼¼ÓÉÏÕâ¸öÆ«ÖÃ
-    // ÕâÑùÇúÏßĞÎ×´Ã»±ä£¬µ«Î»ÖÃ¶ÔÆëÁË
-    for(i = 0; i < s_point_count; i++) {
-        s_cal_table[i].std += error_offset;
-    }
-    
-    // 4. ±£´æµ½ Flash (Î±´úÂë)
-    // Flash_Save_Table(s_cal_table);
-    printf("Quick shift done. Offset: %ld\r\n", error_offset);
-}
-
-// ½Ó¿Ú C: Éú²úÏß»òÎ¬ĞŞÊ±µÄÈ«ĞÂµãÂ¼Èë£¬¸üĞÂĞ£×¼±í
-void Init_Calibration_System(void)
-{
-    uint8_t i;
-    for (i = 0; i < 5; i++) {
-        // È·±£ÕâÀïÊÇÓÃ FACTORY_DEFAULT_TABLE ¸³Öµ¸ø s_cal_table
-        s_cal_table[i].std = FACTORY_DEFAULT_TABLE[i].std;
-        s_cal_table[i].raw = FACTORY_DEFAULT_TABLE[i].raw;
-    }
-    s_point_count = 5;
-    printf("Init Done! Points: %d\r\n", s_point_count);
-}
-
-void Process_Serial_Cal_Command(char* cmd)
-{
-    int32_t std_val, raw_val;
-    // ¼ÙÉèÃüÁî¸ñÊ½Îª "CAL:500" ´ú±í 0.5mm
-    if (strncmp(cmd, "CAL:", 4) == 0) {
-        std_val = atoi(cmd + 4);
-        raw_val = Get_Stable_Raw(); // »ñÈ¡µ±Ç°ÎÈ¶¨µÄÄÚÂë
-        
-        // Â¼ÈëĞÂµã£¨Êµ¼ÊÓ¦°üº¬ÅÅĞòÂß¼­£¬´Ë´¦¼ò»¯£©
-        s_cal_table[s_point_count].std = std_val;
-        s_cal_table[s_point_count].raw = raw_val;
-        s_point_count++;
-        
-        printf("Point Recorded: STD=%ld, RAW=%ld\r\n", std_val, raw_val);
-    }
-    else if (strcmp(cmd, "DUMP") == 0) {
-        Dump_Calibration_Data();
-    }
-}
-
-// ¼ì²é°´¼ü×´Ì¬£¬¸üĞÂ ABS/INC Ä£Ê½¡¢µ¥Î»Ä£Ê½ºÍÁãµãÆ«ÒÆµÈ×´Ì¬±äÁ¿
-static void Check_Buttons(int32_t true_raw)
-{
-   uint8_t com, seg;
-    int32_t *target_limit;
-    int32_t pow10[5] = {10000, 1000, 100, 10, 1};
-    int32_t val, p_val, d_val;
-
-    static uint32_t idle_timer = 0;          
-    static int32_t  last_true_raw = 0;       
-    const uint32_t  SLEEP_THRESHOLD = 1000; 
-
-    static uint16_t k2_press_timer = 0; static uint8_t k2_was_pressed = 0; // ÇåÁã/ĞİÃß
-    static uint16_t k3_press_timer = 0; static uint8_t k3_was_pressed = 0; // µ¥Î»/·½Ïò/Êı×Ö¼Ó
-    static uint16_t k5_press_timer = 0; static uint8_t k5_was_pressed = 0; // ¹«²îÉèÖÃÇĞ»»
-
-    // ÖÇÄÜĞİÃß¼ì²â
-    if ((true_raw - last_true_raw > 1) || (true_raw - last_true_raw < -1)) {
-        idle_timer = 0; 
-        last_true_raw = true_raw;
-    } else {
-        idle_timer++; 
-    }
-    if (idle_timer >= SLEEP_THRESHOLD) {   
-        Enter_Deep_Sleep();
-        idle_timer = 0; 
-        return; 
-    }
-
-    // PA0 ÖĞ¶Ï´¥·¢ ABS ÇĞ»»
-    if (g_pa0_abs_trigger == 1) {
-        g_pa0_abs_trigger = 0; 
-        idle_timer = 0;        
-        s_abs_mode = !s_abs_mode;
-        s_last_display = -999999;
-        SLCD_SearchName("W6 ", &com, &seg);
-        if(com != 0xFF) SLCD_WriteBit(com, SLCD_SCH[seg].Line, SLCD_SCH[seg].LineGroup, s_abs_mode);
-    }
-
-    // K2 (PA12): ³¤°´ĞİÃß / ¶Ì°´ÇåÁã»òÇå¼«Öµ
-    if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_12) == Bit_RESET) {
-        k2_press_timer++; k2_was_pressed = 1; idle_timer = 0;      
-        if (k2_press_timer >= 50) {
-            Enter_Deep_Sleep();
-            k2_press_timer = 0; k2_was_pressed = 0;
-            return; 
-        }
-    } else {
-        if (k2_was_pressed) {
-            if (k2_press_timer > 2 && k2_press_timer < 100) {
-                if (s_tol_mode != 2) { 
-                    if (s_measure_mode != 0) {
-                        s_max_val = -9999999; s_min_val = 9999999; s_last_display = -999999; 
-                    } else if (s_abs_mode == 0) {
-                        s_zero_offset = true_raw; s_stable_step = 0; s_last_display = -999999; 
-                        s_max_val = -9999999; s_min_val = 9999999;
-                    }
-                }
-            }
-            k2_press_timer = 0; k2_was_pressed = 0;
-        }
-    }
-
-    // K4 (PD7): ¶Ì°´²âÁ¿Ä£Ê½ÇĞ»» / ÉèÖÃÄ£Ê½ÏÂÒÆÎ»
-    if (GPIO_ReadInputDataBit(GPIOD, GPIO_Pin_7) == Bit_RESET) {
-        PLATFORM_DelayMS(15); 
-        if (GPIO_ReadInputDataBit(GPIOD, GPIO_Pin_7) == Bit_RESET) {
-            idle_timer = 0; 
-            if (s_tol_mode == 2) {
-                s_edit_digit = (s_edit_digit + 1) % 5; 
-            } else {
-                s_measure_mode = (s_measure_mode + 1) % 4;
-                if (s_measure_mode == 1) { s_max_val = -9999999; s_min_val = 9999999; }
-            }
-            s_last_display = -999999; 
-            while (GPIO_ReadInputDataBit(GPIOD, GPIO_Pin_7) == Bit_RESET) PLATFORM_DelayMS(10);
-        }
-    }
-
-    // K3 (PA11): ³¤°´·­×ª·½Ïò / ¶Ì°´ÇĞ»»µ¥Î»»ò±à¼­Êı×Ö
-    if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_11) == Bit_RESET) {
-        k3_press_timer++; k3_was_pressed = 1; idle_timer = 0;
-        if (k3_press_timer == 50) {
-            s_direction_sign = -s_direction_sign; 
-            s_last_display = -999999;
-            s_max_val = -9999999; s_min_val = 9999999;
-        }
-    } else {
-        if (k3_was_pressed) {
-            if (k3_press_timer > 2 && k3_press_timer < 50) {
-                if (s_tol_mode == 2) {
-                    target_limit = (s_edit_target == 0) ? &s_limit_up : &s_limit_down;
-                    val = *target_limit;
-                    p_val = pow10[s_edit_digit];
-                    d_val = (val / p_val) % 10;
-                    val -= d_val * p_val;
-                    d_val = (d_val + 1) % 10;
-                    val += d_val * p_val;
-                    *target_limit = val;
-                } else {
-                    s_unit_mode = !s_unit_mode;
-                    s_max_val = -9999999; s_min_val = 9999999;
-                }
-                s_last_display = -999999; 
-            }
-            k3_press_timer = 0; k3_was_pressed = 0;
-        }
-    }
-
-    // K5 (PC13): ³¤°´½øÈëSET / ¶Ì°´ÇĞ»»ÉÏÏÂÏŞ»ò´ò¿ªTOL
-    if (GPIO_ReadInputDataBit(GPIOC, GPIO_Pin_13) == Bit_RESET) {
-        k5_press_timer++; k5_was_pressed = 1; idle_timer = 0;
-        if (k5_press_timer == 50) {
-            if (s_tol_mode == 2) {
-                s_tol_mode = 0; 
-            } else {
-                s_tol_mode = 2; s_edit_target = 0; s_edit_digit = 0;
-            }
-            s_last_display = -999999;
-        }
-    } else {
-        if (k5_was_pressed) {
-            if (k5_press_timer > 2 && k5_press_timer < 50) {
-                if (s_tol_mode == 2) {
-                    s_edit_target = !s_edit_target; 
-                } else {
-                    s_tol_mode = (s_tol_mode == 0) ? 1 : 0; 
-                }
-                s_last_display = -999999; 
-            }
-            k5_press_timer = 0; k5_was_pressed = 0;
-        }
-    }
-
-    // ¿ª»ú²¶×½³õÊ¼Áãµã
-    if (s_is_first_run && true_raw != 0) {
-        s_zero_offset = true_raw; s_abs_offset = true_raw; s_is_first_run = 0;
-    }
-}
-
-
-// ¸ù¾İÔ­Ê¼Êı¾İ¼ÆËãÎïÀíÖµ£¬°üº¬ÁãµãĞ£Õı¡¢ÎÈ¶¨²½½ø¡¢µ¥Î»»»ËãµÈ
-static int32_t Get_Physical_Value(int32_t true_raw)
-{
-    int32_t show_num;
-    double final_val;
-    int32_t current_offset;
-    int32_t result;
-    
-    /* ¸ù¾İ¿ç¶È¼ÆËã³öµÄÖÕ¼«Ğ±ÂÊÏµÊı */
-    const double COEF_MM = 0.99469; 
-    const double COEF_IN = 0.39161; 
-    
-    /* ¹Ì¶¨µÄ»úĞµÆğÊ¼Îó²î²¹³¥ (22Î¢Ã×) */
-    const double MECH_OFFSET_MM = 22.0; 
-
-    current_offset = (s_abs_mode) ? s_abs_offset : s_zero_offset;
-    show_num = true_raw - current_offset;
-
-    if (s_unit_mode == 1) { 
-        /* Ó¢ÖÆ»»Ëã (Ôİ²»¼Ó¹Ì¶¨²¹³¥£¬ÈçĞèÒª¿É°´±ÈÀı×ª»»ÎªÓ¢´ç) */
-        final_val = (double)show_num * COEF_IN;
-    } else { 
-        /* ¹«ÖÆ»»Ëã£ºÔ­Ê¼ÊıÖµ * Ğ±ÂÊ */
-        final_val = (double)show_num * COEF_MM;
-        
-        /* Ïû³ı 22 Î¢Ã×µÄ¹Ì¶¨»úĞµÎó²î 
-           (Ö»ÓĞÔÚÀ­¿ª¾àÀë²úÉúÕıÏò¶ÁÊıÊ±²Å²¹³¥£¬·ÀÖ¹ÔÚ 0 µãÏÔÊ¾¸ºÊı) */
-        if (final_val > MECH_OFFSET_MM) {
-            final_val -= MECH_OFFSET_MM;
-        } else if (final_val < -MECH_OFFSET_MM) {
-            final_val += MECH_OFFSET_MM;
-        }
-    }
-    
-    /* ËÄÉáÎåÈëÈ¡Õû */
-    result = (final_val >= 0) ? (int32_t)(final_val + 0.5) : (int32_t)(final_val - 0.5);
-
-    /* ´®¿Ú´òÓ¡µ÷ÊÔĞÅÏ¢ */
-    // if (s_unit_mode == 0) {
-    //     /* Real Ó¦¸ÃÊÇ 14.277 mm ×óÓÒ */
-    //     printf("Mode: mm | RawDiff: %ld | Scaled: %ld | Real: %.3f mm\r\n", 
-    //             show_num, result, (double)result / 1000.0);
-    // } else {
-    //     printf("Mode: in | RawDiff: %ld | Scaled: %ld | Real: %.4f in\r\n", 
-    //             show_num, result, (double)result / 10000.0);
-    // }
-
-    return result;
-}
-
-/* »ñÈ¡µ±Ç°ÎÈ¶¨µÄÔ­Ê¼ÄÚÂë (ÓÃÓÚĞ£×¼Ö¸Áî) */
-int32_t Get_Stable_Raw(void){
-    /* Ö±½Ó·µ»ØÎÒÃÇÖ®Ç°¶¨ÒåµÄÈ«¾Ö×îĞÂÂË²¨Öµ */
-    return g_last_true_raw;
-}
-
-// ¸üĞÂ LCD ÏÔÊ¾º¯Êı£º¸ù¾İµ±Ç°ÊıÖµ¡¢µ¥Î»Ä£Ê½ºÍ ABS/INC Ä£Ê½£¬¸üĞÂÆÁÄ»ÏÔÊ¾
-static void Update_LCD(int32_t val){
-   char buf[16]; char char_to_show;
-    int8_t i, len, start, pos;
-    int32_t abs_v;
-    uint8_t is_neg = 0, COMn, SEGn, small5_on = 0, has_point = 0;
-    uint8_t show_w9 = 0, show_l2 = 0, show_l1 = 0;
-
-    if (val == s_last_display) return;
-    s_last_display = val;
-
-    abs_v = (val < 0) ? (is_neg = 1, -val) : val;
-
-    // ¸ñÊ½»¯
-   if (s_tol_mode == 2) {
-        // ¡¾ĞÂÔö¡¿£ºÉèÖÃÄ£Ê½ÏÂ£¬Ç¿ÖÆ²¹Æë 5 Î»£¨Èç 05000£©£¬È·±£×î¸ßÎ»µÄ 0 Ê¼ÖÕ¿É¼û²¢²ÎÓëÉÁË¸
-        small5_on = 0;
-        sprintf(buf, "%05ld", abs_v); 
-    } 
-    else if (s_unit_mode == 0) { 
-        // Õı³£²âÁ¿Ä£Ê½ÏÂµÄ¹«ÖÆ (mm)
-        if (abs_v % 10 >= 5) small5_on = 1;
-        sprintf(buf, "%04ld", abs_v); 
-    } 
-    else {
-        // Õı³£²âÁ¿Ä£Ê½ÏÂµÄÓ¢ÖÆ (inch)
-        small5_on = 0;
-        sprintf(buf, "%05ld", abs_v); 
-    }
-    for (i = 0; i < 5; i++) SLCD_DisplayNumber2(i, ' ', 0);
-
-    len = (int8_t)strlen(buf);
-    start = 5 - len; 
-
-    // ÖğÎ»Ğ´Èë£¬ÕûºÏÉÁË¸Âß¼­
-    for (i = 0; i < len; i++) {
-        pos = start + i;
-        if (pos >= 0 && pos <= 4) {
-            char_to_show = buf[i];
-            
-            // Èç¹û´¦ÓÚ SET Ä£Ê½£¬ÇÒµ½ÁË±à¼­Î»£¬ÇÒÉÁË¸±êÖ¾ÎªÃğ£¬ÔòÌîÈë¿Õ¸ñ
-            if (s_tol_mode == 2 && pos == s_edit_digit && s_blink_flag == 0) {
-                char_to_show = ' '; 
-            }
-            
-            has_point = 0;
-            if (s_unit_mode == 0) { if (i == len - 3) has_point = 1; } 
-            else { if (pos == 1) has_point = 1; }
-            
-            SLCD_DisplayNumber2(pos, char_to_show, has_point);
-        }
-    }
-
-    // ¸ººÅË«±£ÏÕÂß¼­
-    if (s_tol_mode != 2 && is_neg) {
-        if (start > 0) {
-            SLCD_DisplayNumber2(start - 1, '-', 0);
-            SLCD_SearchName("1G ", &COMn, &SEGn);
-            if (COMn != 0xFF) SLCD_WriteBit(COMn, SLCD_SCH[SEGn].Line, SLCD_SCH[SEGn].LineGroup, 0);
-        } else {
-            SLCD_SearchName("1G ", &COMn, &SEGn);
-            if (COMn != 0xFF) SLCD_WriteBit(COMn, SLCD_SCH[SEGn].Line, SLCD_SCH[SEGn].LineGroup, 1);
-        }
-    } else {
-        SLCD_SearchName("1G ", &COMn, &SEGn);
-        if (COMn != 0xFF) SLCD_WriteBit(COMn, SLCD_SCH[SEGn].Line, SLCD_SCH[SEGn].LineGroup, 0);
-    }
-
-    SLCD_WriteBit(3, SLCD_SCH[9].Line, SLCD_SCH[9].LineGroup, small5_on);
-
-    // µ¥Î»Í¼±ê
-    SLCD_SearchName("MM ", &COMn, &SEGn);
-    if (COMn != 0xFF) SLCD_WriteBit(COMn, SLCD_SCH[SEGn].Line, SLCD_SCH[SEGn].LineGroup, !s_unit_mode);
-    SLCD_SearchName("IN ", &COMn, &SEGn);
-    if (COMn != 0xFF) SLCD_WriteBit(COMn, SLCD_SCH[SEGn].Line, SLCD_SCH[SEGn].LineGroup, s_unit_mode);
-
-    // ²âÁ¿·½Ïò¼ıÍ·
-    SLCD_SearchName("L5 ", &COMn, &SEGn); // UP
-    if (COMn != 0xFF) SLCD_WriteBit(COMn, SLCD_SCH[SEGn].Line, SLCD_SCH[SEGn].LineGroup, (s_direction_sign == 1));
-    SLCD_SearchName("L4 ", &COMn, &SEGn); // DOWN
-    if (COMn != 0xFF) SLCD_WriteBit(COMn, SLCD_SCH[SEGn].Line, SLCD_SCH[SEGn].LineGroup, (s_direction_sign == -1));
-
-    // Ä£Ê½»ù´¡Í¼±ê
-    SLCD_SearchName("L3 ", &COMn, &SEGn); // RAN
-    if (COMn != 0xFF) SLCD_WriteBit(COMn, SLCD_SCH[SEGn].Line, SLCD_SCH[SEGn].LineGroup, (s_measure_mode != 0));
-    SLCD_SearchName("W7 ", &COMn, &SEGn); // TOL
-    if (COMn != 0xFF) SLCD_WriteBit(COMn, SLCD_SCH[SEGn].Line, SLCD_SCH[SEGn].LineGroup, (s_tol_mode == 1));
-    SLCD_SearchName("W8 ", &COMn, &SEGn); // SET
-    if (COMn != 0xFF) SLCD_WriteBit(COMn, SLCD_SCH[SEGn].Line, SLCD_SCH[SEGn].LineGroup, (s_tol_mode == 2));
-
-    /* ================== Í¼±ê¸´ÓÃÅĞ¶¨Âß¼­ ================== */
-    if (s_tol_mode == 1) { 
-        // ÖÊ¼ìÅĞ¶¨Ä£Ê½
-        if (val > s_limit_up) show_l2 = 1;       // ´óÓÚÉÏÏŞÁÁ |< 
-        else if (val < s_limit_down) show_w9 = 1;// Ğ¡ÓÚÏÂÏŞÁÁ >|
-        else show_l1 = 1;                        // ºÏ¸ñÁÁ OK
-    } else if (s_tol_mode == 2) {
-        // ÉèÖÃÄ£Ê½£ºÓÃ¼ıÍ·ÌáÊ¾µ±Ç°ÕıÔÚÉèÊ²Ã´
-        if (s_edit_target == 0) show_l2 = 1;     // ÉèÉÏÏŞÁÁ |<
-        else show_w9 = 1;                        // ÉèÏÂÏŞÁÁ >|
-    } else {
-        // ¼«ÖµÀŞÌ¨Ä£Ê½
-        if (s_measure_mode == 1) show_w9 = 1;    // Ä£Ê½1ÁÁ >| (´ú±íMAX)
-        if (s_measure_mode == 2) show_l2 = 1;    // Ä£Ê½2ÁÁ |< (´ú±íMIN)
-    }
-
-    SLCD_SearchName("W9 ", &COMn, &SEGn); // >|
-    if (COMn != 0xFF) SLCD_WriteBit(COMn, SLCD_SCH[SEGn].Line, SLCD_SCH[SEGn].LineGroup, show_w9);
-    SLCD_SearchName("L2 ", &COMn, &SEGn); // |<
-    if (COMn != 0xFF) SLCD_WriteBit(COMn, SLCD_SCH[SEGn].Line, SLCD_SCH[SEGn].LineGroup, show_l2);
-    SLCD_SearchName("L1 ", &COMn, &SEGn); // OK
-    if (COMn != 0xFF) SLCD_WriteBit(COMn, SLCD_SCH[SEGn].Line, SLCD_SCH[SEGn].LineGroup, show_l1);
-}
-
-/* ======================== Ó¦ÓÃÈÎÎñÈë¿Ú ======================== */
-
-void SLCD_Basic_Sample(void)
-{
-    int32_t raw_data, true_raw, val_display, final_show; 
-
-    SLCD_Configure();
-    Key_Configure();
-
+/**
+ * @brief ä¸»é‡‡æ ·å¾ªç¯ï¼Œè´Ÿè´£è¯»æ•°ã€æ ¡å‡†ã€æ˜¾ç¤ºã€æŒ‰é”®ã€ç”µé‡å’Œä¸²å£è°ƒè¯•
+ */
+void SLCD_Basic_Sample(void){
+    int32_t raw_data;
+    int32_t display_value;
+    int32_t final_show;
+    Calibration_Init();
+    Postern_Init(Calibration_GetPosternOption());
+    Platform_Capture_Startup_Zero();
     while (1) {
-        READ_DATA_OUT();                                    
-        raw_data = (int32_t)display[0]; 
-        true_raw = Filter_Process(raw_data);                
-        Check_Buttons(true_raw);                            
-        
-        val_display = Get_Physical_Value(true_raw);         
-        val_display = val_display * s_direction_sign; 
-
-        // ¼«ÏŞÖµ´òÀŞÌ¨Óë¶³½á
-        if (s_max_val == -9999999 || s_min_val == 9999999) {
-            s_max_val = val_display; s_min_val = val_display;
-        } else if (s_measure_mode == 1 || s_measure_mode == 2) {
-            if (val_display > s_max_val) s_max_val = val_display;
-            if (val_display < s_min_val) s_min_val = val_display;
+        /* è¯»å– SN7750A01 åŸå§‹ 24 ä½æ•°æ®ï¼Œå¹¶åœ¨ RAWdata.c ä¸­å®Œæˆç¬¦å·æ‰©å±• */
+        READ_DATA_OUT();
+        if (Platform_Handle_Power_Key_Request() != 0U) {
+            Power_Task();
+            APP_DelayCycles(200000U);
+            continue;
         }
-
-        // Â·ÓÉ·Ö·¢ÒªÏÔÊ¾µÄÊı¾İ
-        if (s_tol_mode == 2) {
-            // SET Ä£Ê½ÏÂ£¬Ç¿ÖÆÏÔÊ¾ÕıÔÚÉè¶¨µÄÃÅ¼÷Öµ
-            final_show = (s_edit_target == 0) ? s_limit_up : s_limit_down;
+        if (g_sn7750_frame_valid == 0U) {
+            Power_Task();
+            APP_DelayCycles(200000U);
+            continue;
+        }
+        raw_data = g_sn7750_signed_raw;
+        raw_data = Filter_Process(raw_data);
+        Calibration_Task(raw_data);
+        if (Calibration_ConsumeDoneEvent() != 0U) {
+            Postern_Start();
+            s_last_display = DISPLAY_FORCE_REFRESH;
+        }
+        /* æ ¡å‡†æ¨¡å¼ä¼˜å…ˆçº§æœ€é«˜ï¼Œè¿›å…¥åæš‚åœæ™®é€šæµ‹é‡æ˜¾ç¤º */
+        if (Calibration_IsActive() != 0U) {
+            if (Calibration_ShouldShowAll() != 0U) {
+                SLCD_Clear(1U);
+                s_last_display = DISPLAY_FORCE_REFRESH;
+            } else if (Calibration_ShouldHideDisplay() != 0U) {
+                SLCD_Clear(0U);
+                s_last_display = DISPLAY_FORCE_REFRESH;
+            } else if (Calibration_ShouldShowRaw() != 0U) {
+                LCD_ShowRawNumber(raw_data);
+                LCD_UpdateStatusIcons(raw_data);
+            } else {
+                LCD_ShowNumber(Calibration_GetDisplayUm(), 0U);
+                LCD_UpdateStatusIcons(Calibration_GetDisplayUm());
+            }
+            // UART1_PrintRawData();
+            Power_Task();
+            APP_DelayCycles(200000U);
+            continue;
+        }
+        if (Postern_IsActive() != 0U) {
+            LCD_ShowPosternOption(Postern_GetMenuOption());
+            (void)Check_Postern_Buttons();
+            Power_Task();
+            APP_DelayCycles(200000U);
+            continue;
+        }
+        if (Platform_Handle_LowBattery_Restore(raw_data) != 0U) {
+            Power_Task();
+            APP_DelayCycles(200000U);
+            continue;
+        }
+        if (Check_Buttons(raw_data) != 0U) {
+            Power_Task();
+            APP_DelayCycles(200000U);
+            continue;
+        }
+        display_value = Get_Display_Value(raw_data) * s_direction_sign;
+        display_value = Filter_Display_Value(display_value);
+        if ((s_max_val == -9999999L) || (s_min_val == 9999999L)) {
+            s_max_val = display_value;
+            s_min_val = display_value;
+        } else if ((s_measure_mode == 1U) || (s_measure_mode == 2U)) {
+            if (display_value > s_max_val) {
+                s_max_val = display_value;
+            }
+            if (display_value < s_min_val) {
+                s_min_val = display_value;
+            }
+        }
+        if (s_tol_mode == 2U) {
+            final_show = (s_edit_target == 0U) ? s_limit_up : s_limit_down;
         } else {
             switch (s_measure_mode) {
-                case 0: final_show = val_display; break;
-                case 1: final_show = s_max_val; break;
-                case 2: final_show = s_min_val; break;
-                case 3: final_show = s_max_val - s_min_val; break; 
-                default: final_show = val_display; break;
+                case 1U:
+                    final_show = s_max_val;
+                    break;
+                case 2U:
+                    final_show = s_min_val;
+                    break;
+                case 3U:
+                    final_show = s_max_val - s_min_val;
+                    break;
+                default:
+                    final_show = display_value;
+                    break;
             }
         }
-
-        // ÉÁË¸Ê±ÖÓ (20ms * 10 = 200ms)
-        s_blink_timer++;
-        if (s_blink_timer >= 10) { 
-            s_blink_timer = 0; 
-            s_blink_flag = !s_blink_flag;
-            if (s_tol_mode == 2) s_last_display = -999999; // ½öÔÚÉèÖÃÄ£Ê½ÏÂÇ¿Ë¢ÆÁÄ»²úÉúÉÁË¸
+        LCD_ShowNumber(final_show, s_unit_mode);
+        LCD_UpdateStatusIcons(final_show);
+        /* å……ç”µ ADC è°ƒè¯•æœŸé—´å…ˆå…³é—­å®¹æ …åŸå§‹æ•°æ®è¿ç»­è¾“å‡ºï¼Œé¿å…ä¸²å£æ—¥å¿—å¤ªä¹±
+           å¦‚éœ€åŒæ—¶è§‚å¯Ÿå®¹æ …æ•°æ®ï¼Œå¯ä»¥é‡æ–°æ‰“å¼€ UART1_PrintRawData() */
+        // UART1_PrintRawData();
+        Power_Task();
+        /* ç”µé‡ä½åˆ°æœ€åä¸€æ ¼æ—¶ä¿å­˜å½“å‰å€¼å¹¶è¯·æ±‚ä½ç”µé‡ä¼‘çœ  */
+        Power_Check_LowBattery(final_show, s_unit_mode);
+        if (Power_Consume_LowSleep_Request() != 0U) {
+            Platform_Enter_LowBattery_Sleep();
         }
-
-        Update_LCD(final_show); 
-
-        if (g_rx_completed) {
-            // ´òÓ¡ÊÕµ½µÄÔ­Ê¼Êı¾İºÍ³¤¶È£¬¿´¿´ÓĞÃ»ÓĞÒş²Ø×Ö·û£¨Èç \r \n ¿Õ¸ñ£©
-            printf("\r\n[UART Recv]: %s | Len: %d\r\n", g_rx_buffer, (int)strlen(g_rx_buffer));
-
-            // ÎªÁË·ÀÖ¹Ä©Î²»»ĞĞ·û¸ÉÈÅ£¬ÎÒÃÇ²»ÔÙÓÃ strcmp
-            // ¸ÄÓÃ strstr (²éÕÒ°üº¬¹ØÏµ) ÕâÖÖ·½Ê½×îÎÈ
-            if (strstr(g_rx_buffer, "DUMP")) {
-                Dump_Calibration_Data();
-            } 
-            else if (strstr(g_rx_buffer, "CAL:")) {
-                Process_Serial_Cal_Command(g_rx_buffer);
-            }
-            else {
-                printf("Error: Unknown Command!\r\n");
-            }
-            
-            // ´¦ÀíÍê±ØĞëÖØÖÃ£¬·ñÔò»á·´¸´´¥·¢
-            g_rx_index = 0;
-            g_rx_completed = 0;
-            memset(g_rx_buffer, 0, RX_BUF_SIZE);
-        }
-
-        PLATFORM_DelayMS(20);
+        APP_DelayCycles(200000U);
     }
 }
-

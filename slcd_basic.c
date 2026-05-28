@@ -1,26 +1,29 @@
 #define _SLCD_BASIC_C_
+
 #include "user.h"
 #include <string.h>
 
-/* --- È«¾Ö±äÁ¿ --- */
+/* LCD æ˜¾ç¤ºç¼“å­˜ï¼Œdisplay[0] å½“å‰ç”¨äºä¿å­˜å®¹æ …å°ºåŸå§‹æ•°æ®ã€‚ */
 volatile double display[6];
 
-/* --- Ë½ÓĞÀàĞÍ¶¨Òå --- */
+/* æ®µç å­—å…¸ï¼šData çš„ bit0-bit6 åˆ†åˆ«å¯¹åº” A-G ä¸ƒæ®µã€‚ */
 typedef struct { char ch; uint8_t Data; } SLCD_Code_TypeDef;
+
+/* MCU å¼•è„šåˆ° SLCD çº¿å·çš„ç‰©ç†æ˜ å°„ã€‚ */
 typedef struct { GPIO_TypeDef *GPIOn; uint16_t PINn; uint32_t Line; } SLCD_Line_TypeDef;
 
 #define SLCD_COM_NUMBER 4
 #define SLCD_SEG_NUMBER 14
 #define SLCD_PIN_NUMBER (SLCD_SEG_NUMBER + SLCD_COM_NUMBER)
 
-/* --- SLCD ¶ÎÂë×Öµä±í --- */
+/* æ–­ç  LCD å¯æ˜¾ç¤ºå­—ç¬¦çš„ä¸ƒæ®µç¼–ç è¡¨ã€‚ */
 const SLCD_Code_TypeDef SLCD_CodeTable[] = {
     {' ', 0x00}, {'0', 0x3F}, {'1', 0x06}, {'2', 0x5B}, {'3', 0x4F}, {'4', 0x66},
     {'5', 0x6D}, {'6', 0x7D}, {'7', 0x07}, {'8', 0x7F}, {'9', 0x6F}, {'-', 0x40},
     {'A', 0x77}, {'b', 0x7C}, {'C', 0x39}, {'d', 0x5E}, {'E', 0x79}, {'F', 0x71}
 };
 
-/* --- SLCD Ó²¼şÒı½ÅÎïÀíÓ³Éä±í --- */
+/* èŠ¯ç‰‡ SLCD çº¿å·å’Œå®é™… GPIO å¼•è„šçš„å¯¹åº”å…³ç³»ã€‚ */
 const SLCD_Line_TypeDef SLCD_LineTable[] = {
     {GPIOC, GPIO_Pin_13, SLCD_L0},  {GPIOD, GPIO_Pin_7,  SLCD_L1},
     {GPIOB, GPIO_Pin_9,  SLCD_L2},  {GPIOB, GPIO_Pin_8,  SLCD_L3},
@@ -44,7 +47,7 @@ const SLCD_Line_TypeDef SLCD_LineTable[] = {
     {GPIOA, GPIO_Pin_1,  SLCD_L38}, {GPIOA, GPIO_Pin_0,  SLCD_L39}
 };
 
-/* --- ÆÁÄ»Âß¼­Ãû³Æ±í --- */
+/* å±å¹•ä¸å°åç§°è¡¨ï¼šé€šè¿‡åç§°æ‰¾åˆ°å¯¹åº”çš„å…¬å…±ç«¯å’Œæ®µåºå·ã€‚ */
 const char SLCD_NAME_Table[SLCD_COM_NUMBER][SLCD_SEG_NUMBER][4] = {
     { "2F ", "2A ", "3F ", "3A ", "4F ", "4A ", "5F ", "5A ", "6F ", "6A ", "MM ", "W1 ", "W7 ", "L5 "},
     { "2G ", "2B ", "3G ", "3B ", "4G ", "4B ", "5G ", "5B ", "6G ", "6B ", "IN ", "W2 ", "W8 ", "L4 "},
@@ -52,7 +55,7 @@ const char SLCD_NAME_Table[SLCD_COM_NUMBER][SLCD_SEG_NUMBER][4] = {
     { "2D ", "1G ", "3D ", "P1 ", "4D ", "P2 ", "5D ", "P3 ", "6D ", "P4 ", "W5 ", "W4 ", "L1 ", "L2 "},
 };
 
-/* --- SLCD IO ÅäÖÃ±í --- */
+/* å½“å‰å±å¹•å®é™…ä½¿ç”¨çš„æ®µå’Œå…¬å…±ç«¯é…ç½®è¡¨ã€‚ */
 SLCD_IO_TypeDef SLCD_SCH[SLCD_PIN_NUMBER] = {
     {GPIOA, GPIO_Pin_6, 0, 0, SLCD_IOConfigSEG}, {GPIOA, GPIO_Pin_7, 0, 0, SLCD_IOConfigSEG},
     {GPIOB, GPIO_Pin_0, 0, 0, SLCD_IOConfigSEG}, {GPIOB, GPIO_Pin_1, 0, 0, SLCD_IOConfigSEG},
@@ -65,181 +68,150 @@ SLCD_IO_TypeDef SLCD_SCH[SLCD_PIN_NUMBER] = {
     {GPIOA, GPIO_Pin_4, 0, 0, SLCD_IOConfigCOM},  {GPIOA, GPIO_Pin_5, 0, 0, SLCD_IOConfigCOM}
 };
 
-/* --- SLCD µ×²ã¿ØÖÆº¯Êı --- */
-
-void SLCD_Clear(uint8_t Mode) {
+/* æ¸…å±ï¼šMode ä¸º 0 æ—¶å…¨éƒ¨ç†„ç­ï¼Œé 0 æ—¶å…¨éƒ¨ç‚¹äº®ã€‚ */
+void SLCD_Clear(uint8_t Mode)
+{
     uint8_t i;
-    uint32_t data = (Mode != 0) ? 0xFFFFFFFF : 0x00000000;
-    for (i = 0; i < 16; i++) SLCD->DR[i] = data;
-}
+    uint32_t data = (Mode != 0U) ? 0xFFFFFFFFU : 0x00000000U;
 
-// »ùÓÚ COM/SEG Âß¼­µÄÎ»¿ØÖÆº¯Êı£¬¼ò»¯ºóĞøÏÔÊ¾º¯ÊıµÄÎ»²Ù×÷Âß¼­
-void SLCD_WriteBit(uint8_t COMn, uint32_t SEGn, uint32_t Group, uint8_t State) {
-    uint8_t Index = (uint8_t)(COMn * 2 + Group);
-    if (State) SLCD->DR[Index] |= SEGn;
-    else SLCD->DR[Index] &= ~SEGn;
-}
-
-// ¸ù¾İ×Ö·û²éÕÒ¶ÔÓ¦µÄ¶ÎÂëÊı¾İ£¬¼ò»¯ºóĞøÏÔÊ¾º¯ÊıµÄ×Ö·ûµ½¶ÎÂë×ª»»Âß¼­`
-uint8_t SLCD_SearchCode(char ch) {
-    uint8_t i;
-    for (i = 0; i < sizeof(SLCD_CodeTable)/sizeof(SLCD_Code_TypeDef); i++) {
-        if (ch == SLCD_CodeTable[i].ch) return SLCD_CodeTable[i].Data;
+    for (i = 0U; i < 16U; i++) {
+        SLCD->DR[i] = data;
     }
-    return 0xFF;
 }
 
-// ¸ù¾İ SLCD_SCH ±í×Ô¶¯Éú³É IO ÅäÖÃ±í£¬¼ò»¯ºóĞøÅäÖÃÂß¼­
-void SLCD_SearchName(const char *str, uint8_t *COMn, uint8_t *SEGn) {
-    uint8_t i, j;
-    for (i = 0; i < SLCD_COM_NUMBER; i++) {
-        for (j = 0; j < SLCD_SEG_NUMBER; j++) {
+/* å†™å•ä¸ªæ®µä½ï¼šæ ¹æ®å…¬å…±ç«¯ã€æ®µçº¿å’Œçº¿ç»„ä¿®æ”¹ SLCD æ•°æ®å¯„å­˜å™¨ã€‚ */
+void SLCD_WriteBit(uint8_t COMn, uint32_t SEGn, uint32_t Group, uint8_t State)
+{
+    uint8_t index = (uint8_t)(COMn * 2U + Group);
+
+    if (State != 0U) {
+        SLCD->DR[index] |= SEGn;
+    } else {
+        SLCD->DR[index] &= ~SEGn;
+    }
+}
+
+/* æŸ¥æ‰¾å­—ç¬¦å¯¹åº”çš„ä¸ƒæ®µç¼–ç ã€‚ */
+uint8_t SLCD_SearchCode(char ch)
+{
+    uint8_t i;
+
+    for (i = 0U; i < sizeof(SLCD_CodeTable) / sizeof(SLCD_Code_TypeDef); i++) {
+        if (ch == SLCD_CodeTable[i].ch) {
+            return SLCD_CodeTable[i].Data;
+        }
+    }
+
+    return 0xFFU;
+}
+
+/* æ ¹æ®å±å¹•ä¸å°åç§°æŸ¥æ‰¾å…¬å…±ç«¯å’Œæ®µåºå·ã€‚ */
+void SLCD_SearchName(const char *str, uint8_t *COMn, uint8_t *SEGn)
+{
+    uint8_t i;
+    uint8_t j;
+
+    for (i = 0U; i < SLCD_COM_NUMBER; i++) {
+        for (j = 0U; j < SLCD_SEG_NUMBER; j++) {
             if (strcmp(str, SLCD_NAME_Table[i][j]) == 0) {
-                *COMn = i; *SEGn = j; return;
+                *COMn = i;
+                *SEGn = j;
+                return;
             }
         }
     }
-    *COMn = 0xFF; *SEGn = 0xFF;
+
+    *COMn = 0xFFU;
+    *SEGn = 0xFFU;
 }
 
-// ÏÔÊ¾º¯Êı£º¸ù¾İ×Ö·ûºÍĞ¡Êıµã×´Ì¬×Ô¶¯¿ØÖÆ¶ÔÓ¦ COM/SEG Î»£¬¼ò»¯ºóĞøÏÔÊ¾Âß¼­
+/* æ˜¾ç¤ºä¸€ä½æ•°å­—ï¼ŒåŒæ—¶å¯æ§åˆ¶è¯¥ä½çš„å°æ•°ç‚¹ã€‚ */
 void SLCD_DisplayNumber2(uint8_t Index, char ch, uint8_t Point)
 {
-    char TAB[5][8][4] =
-        {
-            {"2A ", "2B ", "2C ", "2D ", "2E ", "2F ", "2G ", "   "},
-            {"3A ", "3B ", "3C ", "3D ", "3E ", "3F ", "3G ", "P1 "},
-            {"4A ", "4B ", "4C ", "4D ", "4E ", "4F ", "4G ", "P2 "},
-            {"5A ", "5B ", "5C ", "5D ", "5E ", "5F ", "5G ", "P3 "},
-            {"6A ", "6B ", "6C ", "6D ", "6E ", "6F ", "6G ", "P4 "},
-        };
-    uint8_t COMn = 0xFF, SEGn = 0xFF;
-    uint8_t Code = SLCD_SearchCode(ch);
-    uint8_t i = 0;
+    char tab[5][8][4] = {
+        {"2A ", "2B ", "2C ", "2D ", "2E ", "2F ", "2G ", "P1 "},
+        {"3A ", "3B ", "3C ", "3D ", "3E ", "3F ", "3G ", "P2 "},
+        {"4A ", "4B ", "4C ", "4D ", "4E ", "4F ", "4G ", "P3 "},
+        {"5A ", "5B ", "5C ", "5D ", "5E ", "5F ", "5G ", "P4 "},
+        {"6A ", "6B ", "6C ", "6D ", "6E ", "6F ", "6G ", "   "},
+    };
+    uint8_t com = 0xFFU;
+    uint8_t seg = 0xFFU;
+    uint8_t code = SLCD_SearchCode(ch);
+    uint8_t i;
 
-    if (Code != 0xFF)
-    {
-        for (i = 0; i < 7; i++)
-        {
-            SLCD_SearchName(TAB[Index][i], &COMn, &SEGn);
+    if ((Index >= 5U) || (code == 0xFFU)) {
+        return;
+    }
 
-            if ((COMn != 0xFF) && (SEGn != 0xFF))
-            {
-                SLCD_WriteBit(COMn, SLCD_SCH[SEGn].Line, SLCD_SCH[SEGn].LineGroup, (Code >> i) & 0x01);
-            }
+    for (i = 0U; i < 7U; i++) {
+        SLCD_SearchName(tab[Index][i], &com, &seg);
+        if ((com != 0xFFU) && (seg != 0xFFU)) {
+            SLCD_WriteBit(com, SLCD_SCH[seg].Line, SLCD_SCH[seg].LineGroup, (code >> i) & 0x01U);
         }
+    }
 
-        SLCD_SearchName(TAB[Index][7], &COMn, &SEGn);
-
-        if ((COMn != 0xFF) && (SEGn != 0xFF))
-        {
-            SLCD_WriteBit(COMn, SLCD_SCH[SEGn].Line, SLCD_SCH[SEGn].LineGroup, Point);
-        }
+    SLCD_SearchName(tab[Index][7], &com, &seg);
+    if ((com != 0xFFU) && (seg != 0xFFU)) {
+        SLCD_WriteBit(com, SLCD_SCH[seg].Line, SLCD_SCH[seg].LineGroup, Point);
     }
 }
 
-/* --- ÈİÕ¤³ßÊı¾İ²É¼¯ --- */
+/* æ ¹æ®å±å¹•é…ç½®è¡¨ç”Ÿæˆ SLCD å¼•è„šåŠŸèƒ½é…ç½®ã€‚ */
+void SLCD_ConfigureSEGoCOM(void)
+{
+    uint8_t config_table[64];
+    uint8_t i;
+    uint8_t j;
 
-void READ_DATA_OUT(void) {
-    uint32_t raw_val = 0;
-    uint8_t b0, b1, b2, b3;
-    int i, j;
-    int32_t signed_val;
+    memset(config_table, SLCD_IOConfigNone, sizeof(config_table));
 
-    __disable_irq();
-
-    // À­µÍÊ±ÖÓ£¬À­¸ßÇëÇóĞÅºÅ¿ªÊ¼Í¨Ñ¶
-    GPIO_ResetBits(GPIOC, MCU_CLK);   
-    GPIO_SetBits(GPIOA, MCU_REQ);
-
-    // µÈ´ı CPLD/´«¸ĞÆ÷ÏìÓ¦
-    for(j = 0; j < 95000; j++){ __NOP(); }
-
-    // Ñ­»· 6 ´Î¶ÁÈ¡ 24 Î»Êı¾İ 
-    for (i = 0; i < 6; i++)
-    {
-        GPIO_SetBits(GPIOC, MCU_CLK);
-        
-        // Ôö¼Ó²ÉÑùÑÓÊ±
-        for(j = 0; j < 800; j++){ __NOP(); }
-
-        b0 = (GPIO_ReadInputDataBit(GPIOD, GPIO_Pin_2) != 0) ? 1 : 0;
-        b1 = (GPIO_ReadInputDataBit(GPIOD, GPIO_Pin_3) != 0) ? 1 : 0;
-        b2 = (GPIO_ReadInputDataBit(GPIOB, GPIO_Pin_8) != 0) ? 1 : 0;
-        b3 = (GPIO_ReadInputDataBit(GPIOB, GPIO_Pin_9) != 0) ? 1 : 0;
-
-        raw_val |= ((uint32_t)b0 << (i * 4 + 0));
-        raw_val |= ((uint32_t)b1 << (i * 4 + 1));
-        raw_val |= ((uint32_t)b2 << (i * 4 + 2));
-        raw_val |= ((uint32_t)b3 << (i * 4 + 3));
-
-        for(j = 0; j < 400; j++){ __NOP(); }
-        GPIO_ResetBits(GPIOC, MCU_CLK);   
-        for(j = 0; j < 400; j++){ __NOP(); }
-    }
-
-    GPIO_ResetBits(GPIOA, MCU_REQ);
-
-    __enable_irq();
-
-    // 24Î»²¹ÂëÀ©Õ¹ÖÁ32Î»ÓĞ·ûºÅÊı
-    if (raw_val & 0x00800000)
-        signed_val = (int32_t)(raw_val | 0xFF000000);
-    else
-        signed_val = (int32_t)raw_val;
-
-    // ´æÈëÈ«¾Ö±äÁ¿µÄÊÇÔ­Ê¼Âö³åÊıÖµ£¬²»ÔÚÕâÀï×öÈÎºÎºÁÃ×»»Ëã
-    display[0] = (double)signed_val;
-
-    // µ÷ÊÔ´òÓ¡£ºÖ»¿´Ô­Ê¼Ê®Áù½øÖÆºÍ¶ş½øÖÆ£¬ÅĞ¶Ï²¨ĞÎÊÇ·ñÕıÈ·
-    // printf("Raw: %ld | Hex: 0x%06X | Bin: ", signed_val, raw_val & 0xFFFFFF);
-    // for (j = 23; j >= 0; j--) {
-    //     printf("%d", (uint8_t)((raw_val >> j) & 1));
-    //     if (j % 4 == 0 && j != 0) printf(" ");
-    // }
-    // printf("\r\n");
-}
-
-/* --- ÆÁÄ»µ×²ãÅäÖÃ --- */
-
-// SEG/COM ÅäÖÃº¯Êı£º¸ù¾İ SLCD_SCH ±í×Ô¶¯Éú³É IO ÅäÖÃ±í£¬¼ò»¯ºóĞøÅäÖÃÂß¼­
-void SLCD_ConfigureSEGoCOM(void) {
-    uint8_t SLCD_IOConfigTable[64];
-    uint8_t i, j;
-    memset(SLCD_IOConfigTable, SLCD_IOConfigNone, 64);
-
-    for (i = 0; i < 40; i++) {
-        for (j = 0; j < SLCD_PIN_NUMBER; j++) {
-            if ((SLCD_LineTable[i].GPIOn == SLCD_SCH[j].GPIOn) && (SLCD_LineTable[i].PINn == SLCD_SCH[j].PINn)) {
-                SLCD_IOConfigTable[i] = SLCD_SCH[j].Mode;
+    for (i = 0U; i < 40U; i++) {
+        for (j = 0U; j < SLCD_PIN_NUMBER; j++) {
+            if ((SLCD_LineTable[i].GPIOn == SLCD_SCH[j].GPIOn) &&
+                (SLCD_LineTable[i].PINn == SLCD_SCH[j].PINn)) {
+                config_table[i] = SLCD_SCH[j].Mode;
                 SLCD_SCH[j].Line = SLCD_LineTable[i].Line;
-                SLCD_SCH[j].LineGroup = (i > 31) ? 1 : 0;
+                SLCD_SCH[j].LineGroup = (i > 31U) ? 1U : 0U;
             }
         }
     }
-    SLCD_IO_Config(SLCD_IOConfigTable);
+
+    SLCD_IO_Config(config_table);
 }
 
-// COMnIDX ÅäÖÃº¯Êı£º¸ù¾İ SLCD_SCH ±í×Ô¶¯Éú³É COM Ë÷ÒıÓ³Éä±í£¬¼ò»¯ºóĞø COM ¿ØÖÆÂß¼­
-void SLCD_ConfigureCOMnIDX(void) {
-    uint8_t i = 0, j, k;
-    uint8_t SCLD_COM_IndexTable[8];
-    for (k = 0; k < 8; k++) SCLD_COM_IndexTable[k] = (uint8_t)(50 + k);
-    for (j = 0; j < SLCD_PIN_NUMBER; j++) {
+/* ç”Ÿæˆå…¬å…±ç«¯ç´¢å¼•è¡¨ï¼Œä½¿é©±åŠ¨çŸ¥é“å“ªäº›çº¿ä½œä¸ºå…¬å…±ç«¯ä½¿ç”¨ã€‚ */
+void SLCD_ConfigureCOMnIDX(void)
+{
+    uint8_t i = 0U;
+    uint8_t j;
+    uint8_t k;
+    uint8_t com_index_table[8];
+
+    for (k = 0U; k < 8U; k++) {
+        com_index_table[k] = (uint8_t)(50U + k);
+    }
+
+    for (j = 0U; j < SLCD_PIN_NUMBER; j++) {
         if (SLCD_IOConfigCOM == SLCD_SCH[j].Mode) {
-            for (k = 0; k < 40; k++) {
-                if ((SLCD_LineTable[k].GPIOn == SLCD_SCH[j].GPIOn) && (SLCD_LineTable[k].PINn == SLCD_SCH[j].PINn))
-                    SCLD_COM_IndexTable[i++] = k;
+            for (k = 0U; k < 40U; k++) {
+                if ((SLCD_LineTable[k].GPIOn == SLCD_SCH[j].GPIOn) &&
+                    (SLCD_LineTable[k].PINn == SLCD_SCH[j].PINn)) {
+                    com_index_table[i++] = k;
+                }
             }
         }
     }
-    SLCD_COM_IndexInit(SCLD_COM_IndexTable);
+
+    SLCD_COM_IndexInit(com_index_table);
 }
 
-void SLCD_Configure(void) {
+/* åˆå§‹åŒ–æ–­ç  LCD æ§åˆ¶å™¨ã€ç”µè·æ³µã€åå‹ã€å¯¹æ¯”åº¦å’Œå±å¹•å¼•è„šã€‚ */
+void SLCD_Configure(void)
+{
     SLCD_InitTypeDef SLCD_InitStructure;
     uint32_t t;
-    
+
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIOA | RCC_AHBPeriph_GPIOB | RCC_AHBPeriph_GPIOC | RCC_AHBPeriph_GPIOD, ENABLE);
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR | RCC_APB1Periph_BKP, ENABLE);
     PWR_BackupAccessCmd(ENABLE);
@@ -267,29 +239,37 @@ void SLCD_Configure(void) {
     SLCD_ContrastConfig(SLCD_Contrast_Level_12);
     SLCD_Cmd(ENABLE);
 
-    SLCD_Clear(1); 
-    for (t = 0; t < 500000; t++) { __NOP(); }
-    SLCD_Clear(0);
+    SLCD_Clear(1U);
+    for (t = 0U; t < 500000U; t++) {
+        __NOP();
+    }
+    SLCD_Clear(0U);
 }
 
-// CPLD ÅäÖÃº¯Êı£ºÅäÖÃ CPLD Í¨ĞÅÒı½Å£¬¼ò»¯ºóĞøÊı¾İ²É¼¯Âß¼­
-void CPLD_Configure(void) {
+/* å®¹æ …å°ºæ¥å£é…ç½®ï¼š
+   MCU_REQ å’Œ MCU_CLK æ˜¯ MCU è¾“å‡ºç»™ SN7750A01 çš„æ§åˆ¶ä¿¡å·ï¼›
+   MCU_DATA0 åˆ° MCU_DATA3 æ˜¯ SN7750A01 è¾“å‡ºç»™ MCU çš„ 4 ä½æ•°æ®çº¿ã€‚
+   æ•°æ®çº¿ä½¿ç”¨æµ®ç©ºè¾“å…¥ï¼Œé¿å…å†…éƒ¨ä¸Šæ‹‰å½±å“å¤–éƒ¨èŠ¯ç‰‡è¾“å‡ºçš„åŸå§‹ä½çŠ¶æ€ã€‚ */
+void CPLD_Configure(void)
+{
     GPIO_InitTypeDef GPIO_InitStruct;
+
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_GPIOA | RCC_AHBPeriph_GPIOB | RCC_AHBPeriph_GPIOC | RCC_AHBPeriph_GPIOD, ENABLE);
 
     GPIO_StructInit(&GPIO_InitStruct);
     GPIO_InitStruct.GPIO_Pin = MCU_REQ;
     GPIO_InitStruct.GPIO_Mode = GPIO_Mode_Out_PP;
     GPIO_Init(GPIOA, &GPIO_InitStruct);
+    GPIO_ResetBits(GPIOA, MCU_REQ);
 
     GPIO_InitStruct.GPIO_Pin = MCU_CLK;
     GPIO_Init(GPIOC, &GPIO_InitStruct);
+    GPIO_ResetBits(GPIOC, MCU_CLK);
 
     GPIO_InitStruct.GPIO_Pin = MCU_DATA0 | MCU_DATA1;
-    GPIO_InitStruct.GPIO_Mode = GPIO_Mode_IPU;
+    GPIO_InitStruct.GPIO_Mode = GPIO_Mode_FLOATING;
     GPIO_Init(GPIOD, &GPIO_InitStruct);
+
     GPIO_InitStruct.GPIO_Pin = MCU_DATA2 | MCU_DATA3;
     GPIO_Init(GPIOB, &GPIO_InitStruct);
 }
-
-

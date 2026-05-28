@@ -3,18 +3,18 @@
         {
             "name": "SLCD_Basic",
             "includePath": [
-                "c:\\Users\\xiaonaofu\\Desktop\\end0418\\0418\\SLCD_Basic",
-                "c:\\Users\\xiaonaofu\\Device\\CMSIS\\Core\\Include",
-                "c:\\Users\\xiaonaofu\\Device\\MM32L0130\\HAL_Lib\\Inc",
-                "c:\\Users\\xiaonaofu\\Device\\MM32L0130\\Include",
-                "c:\\Users\\xiaonaofu\\Desktop\\end0418\\0418\\SLCD_Basic\\Device\\MM32L0130\\HAL_Lib\\Inc",
-                "c:\\Users\\xiaonaofu\\Desktop\\end0418\\0418\\SLCD_Basic\\Device\\MM32L0130\\Include",
-                "c:\\Users\\xiaonaofu\\Desktop\\end0418\\0418\\SLCD_Basic\\Device\\CMSIS\\Core\\Include",
-                "C:\\Keil_v5\\ARM\\ARMCC\\include",
-                "C:\\Keil_v5\\ARM\\ARMCC\\include\\rw",
-                "c:\\Users\\xiaonaofu\\Desktop\\end0418\\0418\\SLCD_Basic\\Device\\MM32L0130\\HAL_Lib\\Src",
-                "c:\\Users\\xiaonaofu\\Desktop\\end0418\\0418\\SLCD_Basic\\Device\\MM32L0130\\Source",
-                "c:\\Users\\xiaonaofu\\Desktop\\end0418\\0418\\SLCD_Basic\\Device\\MM32L0130\\Source\\KEIL_StartAsm"
+                "e:\\ruler1000\\ruleV7\\ruleV7\\20260425\\RulerMCU_V3\\SLCD_Basic",
+                "e:\\ruler1000\\Device\\MM32L0130\\HAL_Lib\\Inc",
+                "e:\\ruler1000\\Device\\MM32L0130\\Include",
+                "e:\\ruler1000\\ruleV7\\ruleV7\\rulerV7_4_2\\SLCD_BasicV7_4_2_3end\\Device\\MM32L0130\\HAL_Lib\\Inc",
+                "e:\\ruler1000\\ruleV7\\ruleV7\\rulerV7_4_2\\SLCD_BasicV7_4_2_3end\\Device\\MM32L0130\\Include",
+                "e:\\ruler1000\\ruleV7\\ruleV7\\rulerV7_4_2\\SLCD_BasicV7_4_2_3end\\Device\\CMSIS\\Core\\Include",
+                "D:\\Software\\Keil\\ARM\\ARMCC\\include",
+                "D:\\Software\\Keil\\ARM\\ARMCC\\include\\rw",
+                "e:\\ruler1000\\ruleV7\\ruleV7\\rulerV7_4_2\\SLCD_BasicV7_4_2_3end",
+                "e:\\ruler1000\\ruleV7\\ruleV7\\rulerV7_4_2\\SLCD_BasicV7_4_2_3end\\Device\\MM32L0130\\HAL_Lib\\Src",
+                "e:\\ruler1000\\ruleV7\\ruleV7\\rulerV7_4_2\\SLCD_BasicV7_4_2_3end\\Device\\MM32L0130\\Source",
+                "e:\\ruler1000\\ruleV7\\ruleV7\\rulerV7_4_2\\SLCD_BasicV7_4_2_3end\\Device\\MM32L0130\\Source\\KEIL_StartAsm"
             ],
             "defines": [
                 "USE_STDPERIPH_DRIVER",
